@@ -7,6 +7,7 @@ import { s } from '../lib/ui.js';
 import { findByName } from '../lib/move-names.js';
 import { MORE_MOVES, FLOOR, body, lerpPose, reach } from './figure-moves.js';
 import { LIBRARY_MOVES } from './figure-library.js';
+import { FLOWS } from './figure-flows.js';
 import { CalmGuide } from './calm.js';
 import { CALM } from '../lib/calm.js';
 
@@ -38,6 +39,7 @@ const lerp = (a, b, t) => Object.fromEntries(Object.keys(a).map(k => [k, [a[k][0
 
 /** The joints of a move at k (0 = first pose, 1 = second), with planted hands and feet kept in place. */
 export function poseAt(move, k, breath = 0) {
+  if (move.seq) return flowAt(move, k);
   if (!move.pa) return move.via ? (k < 0.5 ? lerp(move.a, move.via, k * 2) : lerp(move.via, move.b, k * 2 - 1)) : lerp(move.a, move.b, k);
   // Through an optional middle pose (pm), so a foot or hand can keep its place on the way
   let p = move.pm ? (k < 0.5 ? lerpPose(move.pa, move.pm, k * 2) : lerpPose(move.pm, move.pb, k * 2 - 1)) : lerpPose(move.pa, move.pb, k);
@@ -61,7 +63,32 @@ export function poseAt(move, k, breath = 0) {
   return body(p);
 }
 
-export const ALL_MOVES = [...MORE_MOVES, OPEN_BOOK, ...LIBRARY_MOVES];
+/**
+ * A flow (a sun salutation): a run of key poses, k from 0 to the last. Between two keys the joints glide,
+ * and hands and feet go straight to where the next pose puts them (h for both hands, f for both feet, or
+ * fN and fF one at a time), staying on the floor rather than sinking into it, so a hand set down stays put.
+ */
+function flowAt(move, k) {
+  const keys = move.seq, i = Math.max(0, Math.min(keys.length - 2, Math.floor(k))), u = Math.max(0, Math.min(1, k - i));
+  const a = keys[i], b = keys[i + 1];
+  let p = lerpPose(a.p, b.p, ease(u));
+  const opts = { supine: move.supine };
+  const ja = body(a.p), jb = body(b.p);
+  const target = (key, j, end) => (end.startsWith('h') ? key.h : key[end] ?? key.f) ?? j[end];
+  for (const end of ['hN', 'hF', 'fN', 'fF']) {
+    const ta = target(a, ja, end), tb = target(b, jb, end);
+    // Only ends the poses place: a free arm (overhead, at the sides) moves with its angles
+    const placed = end.startsWith('h') ? a.h || b.h : a[end] || b[end] || a.f || b.f;
+    if (!placed) continue;
+    const t = [ta[0] + (tb[0] - ta[0]) * ease(u), Math.min(FLOOR, ta[1] + (tb[1] - ta[1]) * ease(u))];
+    p = reach(p, end, t, opts);
+  }
+  return body(p);
+}
+
+export const ALL_MOVES = [...MORE_MOVES, OPEN_BOOK, ...LIBRARY_MOVES, ...FLOWS];
+/** Where k runs to for a move: the last key of a flow, else 1. */
+const kEnd = move => (move.seq ? move.seq.length - 1 : 1);
 
 /** Whether there's an animation for a move name (however it's spelt). */
 export const hasFigure = name => !!findByName([...ALL_MOVES, ...CALM], name);
@@ -70,7 +97,7 @@ export function figureTop(name) {
   const move = findByName(ALL_MOVES, name);
   if (!move) return null;
   let top = Infinity;
-  for (let k = 0; k <= 1; k += 0.1) {
+  for (let k = 0; k <= kEnd(move); k += 0.1) {
     const p = poseAt(move, k);
     for (const [key, v] of Object.entries(p)) if (Array.isArray(v) && typeof v[0] === 'number') top = Math.min(top, v[1] - (key === 'head' ? HEAD_R : 3));
   }
@@ -88,7 +115,7 @@ let figId = 0;
 /** A thumbnail's view: just the space the move uses, a little padded, in the thumbnail's shape (58 × 42). */
 function fitBox(move) {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (let k = 0; k <= 1; k += 0.125) {
+  for (let k = 0; k <= kEnd(move); k += 0.125) {
     for (const p of Object.values(poseAt(move, k))) {
       if (!Array.isArray(p) || typeof p[0] !== 'number') continue;
       x0 = Math.min(x0, p[0]); y0 = Math.min(y0, p[1]); x1 = Math.max(x1, p[0]); y1 = Math.max(y1, p[1]);
@@ -208,7 +235,30 @@ export function MoveFigure(name, { small = false, at = null } = {}) {
   const seed = figId;
   // A still at one point of the move (`at`, 0 to 1), or the stretched pose for reduced motion
   if (at != null || matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    draw(poseAt(move, at ?? 1), at ?? 1);
+    draw(poseAt(move, (at ?? (move.seq ? 0.5 : 1)) * kEnd(move)), at ?? 1);
+    return svg;
+  }
+  // A flow: each pose held a moment, then a glide into the next, round and round
+  if (move.seq) {
+    const keys = move.seq, travel = move.travel ?? 1100;
+    const holds = keys.map(x => x.hold ?? move.hold ?? 700);
+    const cycle = keys.slice(0, -1).reduce((n, _, i) => n + holds[i] + travel, 0);
+    const t0 = performance.now();
+    const frame = now => {
+      if (!svg.isConnected && now - t0 > 500) return;
+      let t = (now - t0) % cycle, k = 0;
+      for (let i = 0; i < keys.length - 1; i++) {
+        if (t < holds[i]) { k = i; break; }
+        t -= holds[i];
+        if (t < travel) { k = i + t / travel; break; }
+        t -= travel;
+      }
+      const b = (now - t0 + seed * 700) % 4600;
+      draw(poseAt(move, k), 0.5, b < 140 ? Math.abs(b - 70) / 70 : 1, now - t0, false);
+      requestAnimationFrame(frame);
+    };
+    draw(poseAt(move, 0), 0);
+    requestAnimationFrame(frame);
     return svg;
   }
 

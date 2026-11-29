@@ -5,6 +5,7 @@ import { localDate } from './dates.js';
 import { parseHM } from './reminders-core.js';
 import { parseReminder, reminderOn } from './labels.js';
 import { careNotice } from './care.js';
+import { newPatterns } from './pattern-list.js';
 import { sumByDay, averageByDay, standHoursByDay, workoutsByDay } from './health-days.js';
 
 const Cap = globalThis.Capacitor;
@@ -21,6 +22,7 @@ const SOUND = 'nudge.wav';
 const DAYS_AHEAD = 7; // iOS keeps at most 64 pending notifications
 const MOVE_ID = 1;
 const CARE_ID = 2;
+const PATTERN_ID = 3;
 
 /** Listen for notification taps, and read Apple Health and motion when the app opens or comes back. */
 export async function startNative({ respond, onMotion: motionSeen }) {
@@ -116,6 +118,12 @@ async function plan() {
         list.push({ id: id++, title: R.routineLabel(r), body: `${r.items.length} moves. Tap to start.`, actionTypeId: 'ROUTINE', schedule: { at: when }, extra: { hash: `#/routine/${r.id}` } });
       });
     }
+  }
+  // A new pattern you haven't opened yet: a nudge the next morning to have a look (gone once it's seen)
+  const fresh = newPatterns()[0];
+  if (fresh) {
+    const when = new Date(now); when.setDate(when.getDate() + 1); when.setHours(9, 30, 0, 0);
+    list.push({ id: PATTERN_ID, title: 'New pattern', body: fresh.title, schedule: { at: when }, extra: { hash: `#/insight/${fresh.id}` } });
   }
   // Ticks run every 20 seconds; only touch iOS when the plan changes
   const sig = JSON.stringify(list.map(n => [n.title, +n.schedule.at]));

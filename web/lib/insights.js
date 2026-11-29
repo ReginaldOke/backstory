@@ -13,7 +13,7 @@
 // Shuffles use a fixed seed per question, so the same diary always gives the same answer.
 
 import { addDays, localDate } from './dates.js';
-import { painByDate, amountsByDate, balancedCut, daysSinceLogged, MIN_DAYS } from './analysis.js';
+import { painByDate, amountsByDate, balancedCut, daysSinceLogged, MIN_DAYS, DERIVED } from './analysis.js';
 
 const mean = xs => xs.reduce((a, b) => a + b, 0) / xs.length;
 export const NEED = 3; // days on each side (and with both together) before anything is said
@@ -78,13 +78,16 @@ export const SCORES = [
 ];
 /** A factor's amounts by date, or a check-in score's (as SCORES describes). */
 export function amountsOf(subject, data) {
+  if (subject.measureType === 'derived') return subject.values(data);
   if (subject.measureType !== 'score') return amountsByDate(data.factorLogs, subject.id);
   const m = new Map();
   for (const e of data.dailyEntries) if (e[subject.key] != null) m.set(e.date, subject.flip ? 10 - e[subject.key] : e[subject.key]);
   return m;
 }
 /** A logged item or check-in score by its id, or null. */
-export const subjectById = (id, factors) => SCORES.find(x => x.id === id) ?? factors.find(f => f.id === id) ?? null;
+export const subjectById = (id, factors) => SCORES.find(x => x.id === id) ?? DERIVED.find(x => x.id === id) ?? factors.find(f => f.id === id) ?? null;
+// Worked-out items that have a value every day (exercise, effort), so delays and combinations can test them
+export const DAILY_DERIVED = DERIVED.filter(d => !d.sparse);
 
 /**
  * Which days count as "with" a factor: any of it for yes or no; for time and counts, more than its middle
@@ -177,7 +180,7 @@ export function explainCombo(a, b, data, today = localDate()) {
 // ---------- What to offer ----------
 
 const mid = n => (/^[A-Z][a-z]/.test(n) ? n[0].toLowerCase() + n.slice(1) : n);
-const more = f => (f.measureType === 'yesno' || f.measureType === 'score' ? mid(f.name) : `more ${mid(f.name)}`);
+const more = f => (f.phrase ?? (f.measureType === 'yesno' || f.measureType === 'score' ? mid(f.name) : `more ${mid(f.name)}`));
 export const subjectPhrase = more;
 export const LATER = { 1: 'the day after', 2: 'two days after' };
 
@@ -207,7 +210,7 @@ export function findInsights(data, factors, today = localDate(), max = 3) {
   const found = [];
   let asked = 0;
   // Only what's still being logged: something last logged weeks ago can't say much about now
-  factors = [...factors.filter(f => daysSinceLogged(f.id, data, today) <= STILL_LOGGED), ...SCORES];
+  factors = [...factors.filter(f => daysSinceLogged(f.id, data, today) <= STILL_LOGGED), ...SCORES, ...DAILY_DERIVED];
   for (const f of factors) {
     for (const lag of [1, 2]) {
       const x = explainLag(f, data, lag, today);

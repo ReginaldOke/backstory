@@ -36,3 +36,11 @@ test('the kneeling lunge stretch and the McKenzie press-up keep their own figure
   assert.equal(first('Kneeling lunge'), 'hip flexor');
   assert.equal(first('Prone press up'), 'prone press up');
 });
+
+test('moves written short still find their figure', () => {
+  const cases = {
+    'sun sal A': 'sun salutation a', 'Sun Sal B': 'sun salutation b', 'DB bench press': 'bench press', 'Tri pushdown': 'tricep pushdown',
+    'Bulg split squat': 'bulgarian split squat', 'Hip thr': 'hip thrust', 'Child to cob': 'child to cobra',
+  };
+  for (const [name, want] of Object.entries(cases)) assert.equal(first(name), want, name);
+});

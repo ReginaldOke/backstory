@@ -5,10 +5,15 @@
 //   combo: two things worse together (the last fortnight, faded except on days with both)
 //   flare: what came in the two days before flares (each flare, its own chart)
 //   trend: pain since a routine started (the weeks before and since, with the routine's days)
+//   change: pain since a move was added to a routine; month: the last four weeks against the four before
+//   week: pain week by week against how much (or how hard) you exercised; weekday: a day that stands out
+// A lag of 0 is a same-day link (more exercise, lower pain that day), shown over the last fortnight.
 import { h, iconButton } from '../lib/ui.js';
 import * as R from '../lib/repos.js';
 import { explainLag, explainCombo, subjectById, subjectPhrase, amountsOf, LATER } from '../lib/insights.js';
-import { flareRunUp, routineShifts } from '../lib/patterns.js';
+import { flareRunUp, routineShifts, weeklyPatterns, changeShifts, monthTrend, weekdayPattern, sameDayPatterns } from '../lib/patterns.js';
+import { markPatternSeen, WEEKDAYS } from '../lib/pattern-list.js';
+import { meaningfulChanges } from '../lib/routine-changes.js';
 import { painByDate } from '../lib/analysis.js';
 import { addDays, localDate, daysBetween, parseDate } from '../lib/dates.js';
 import { fmtAmount } from '../lib/labels.js';
@@ -27,7 +32,13 @@ export function InsightView(ctx) {
   const page = kind === 'lag' ? lagPage(subjectById(ids[0], factors), Number(ids[1]), data, today)
     : kind === 'combo' ? comboPage(subjectById(ids[0], factors), subjectById(ids[1], factors), data, today)
       : kind === 'flare' ? flarePage(data, factors, today)
-        : kind === 'trend' ? trendPage(ids[0], data, today) : null;
+        : kind === 'trend' ? trendPage(ids[0], data, today)
+          : kind === 'change' ? changePage(ids[0], ids[1], data, today)
+            : kind === 'month' ? monthPage(data, today)
+              : kind === 'week' ? weekPage(ids[0], data, today)
+                : kind === 'weekday' ? weekdayPage(data, today) : null;
+  // Looking at a pattern is seeing it: its banner and notification go
+  if (page) markPatternSeen(ctx.args[0]);
   return h('div', { class: 'view factor-page insight-page' },
     h('header', { class: 'top-bar' }, iconButton('‹', 'Back', () => history.back()), h('span', { class: 'eyebrow' }, 'Pattern'), h('span')),
     ...(page ? [h('h1', { class: 'score-title' }, page.title), ...page.body] : [h('p', { class: 'muted' }, 'This pattern is no longer in your diary.')]));
@@ -58,8 +69,9 @@ function lineFor(subject, data, dates, k = 0) {
   const amounts = amountsOf(subject, data);
   const max = Math.max(1, ...[...amounts.values()]);
   const at = i => amounts.get(dates[i]) || 0;
+  const fmt = v => (subject.fmt ? subject.fmt(v) : fmtAmount(subject, v));
   return { key: subject.id, label: subject.name, palette: subject.role === 'helper' ? COOL[(k + 1) % COOL.length] : WARM[(k + 3) % WARM.length],
-    values: dates.map((_, i) => (subject.measureType === 'yesno' ? (at(i) ? 0.6 : 0.05) : 0.05 + (at(i) / max) * 0.85)), format: i => (at(i) ? fmtAmount(subject, at(i)) : 'none') };
+    values: dates.map((_, i) => (subject.measureType === 'yesno' ? (at(i) ? 0.6 : 0.05) : 0.05 + (at(i) / max) * 0.85)), format: i => (at(i) ? fmt(at(i)) : 'none') };
 }
 
 /**
@@ -122,15 +134,27 @@ function spotlight(svg, n, { days, label }) {
   if (hair) hair.before(g); else svg.append(g);
 }
 
+// The last day with a check-in, so a chart of recent days doesn't end on empty ones
+const lastCheckin = (data, today) => data.dailyEntries.reduce((m, e) => (e.painScore != null && e.date <= today && e.date > m ? e.date : m), '') || today;
+const cap = t => t[0].toUpperCase() + t.slice(1);
 const daysFrom = (start, n) => Array.from({ length: n }, (_, i) => addDays(start, i));
 
 // ---------- The four kinds ----------
 
 /** Pain a day or two after something: the averages, then each of the last three times on its own chart. */
 function lagPage(f, lag, data, today) {
+  if (lag === 0 && f?.measureType === 'derived') {
+    // Exercise on the day: the same numbers as the pattern in the list
+    const d = sameDayPatterns(data, today).find(p => p.subject.id === f.id);
+    const hard = f.id === 'derived-intensity';
+    if (d) return sameDayPage(f, { delta: d.delta, meanWith: d.more, meanWithout: d.less, cut: hard ? 2 : 0, days: 28,
+      phrase: hard ? 'a hard workout' : 'exercise', label: hard ? 'Hard workouts' : 'Days you exercise', other: hard ? 'Easier workouts' : 'Rest days' }, data, today);
+  }
   const x = f && explainLag(f, data, lag, today);
   if (!x) return null;
-  const up = x.delta > 0, when = LATER[lag];
+  const up = x.delta > 0;
+  if (lag === 0) return sameDayPage(f, x, data, today);
+  const when = LATER[lag];
   const pain = painByDate(data.dailyEntries);
   // The times it happened: days with it, newest first, where the pain came the way the pattern goes
   const p = amountsOf(f, data);
@@ -219,14 +243,100 @@ function trendPage(id, data, today) {
   };
 }
 
-/** Every pattern for Home, newest kinds first: [{ id, kind, title, bad }]. */
-export function patternsFor(data, factors, insights, today = localDate()) {
-  const out = [];
-  const flare = flareRunUp(data, factors, today);
-  if (flare) out.push({ id: 'flare', kind: 'flare', title: flare.k === flare.n ? `Last ${flare.n} flares followed ${subjectPhrase(flare.subject)}` : `${subjectPhrase(flare.subject)[0].toUpperCase()}${subjectPhrase(flare.subject).slice(1)} before most flares`, bad: true });
-  for (const x of insights) out.push({ id: x.id, kind: x.kind, title: x.title, bad: x.delta > 0 });
-  for (const t of routineShifts(data, R.routines.all(), R.routines.doneDays(), today).slice(0, 1)) {
-    out.push({ id: `trend.${t.routine.id}`, kind: 'trend', title: `Pain is ${t.delta < 0 ? 'down' : 'up'} ${pct(t)} since ${t.routine.name}`, bad: t.delta > 0 });
-  }
-  return out.slice(0, 3);
+/** A same-day link (pain on days with more exercise): the averages, then the last fortnight, bright on those days. */
+function sameDayPage(f, x, data, today) {
+  const up = x.delta > 0;
+  const p = amountsOf(f, data);
+  const end = lastCheckin(data, today);
+  const dates = daysFrom(addDays(end, -13), 14);
+  const days = dates.map((d, i) => ((p.get(d) || 0) > x.cut ? i : -1)).filter(i => i >= 0);
+  return {
+    title: f.name,
+    body: [
+      storyCard(`Your pain is ${pct({ delta: x.delta, before: x.meanWithout })} ${up ? 'higher' : 'lower'} on days with ${x.phrase ?? subjectPhrase(f)}${x.days ? ' over the last four weeks' : ''}.`, 'Average pain',
+        [[x.label ?? cap(subjectPhrase(f)), x.meanWith, `with${up ? '' : ' lower'}`], [x.other ?? 'Other days', x.meanWithout, 'without']]),
+      chartCard(end === today ? 'Last two weeks' : 'Two weeks to your last check-in', chart(data, dates, [lineFor(f, data, dates)], dates.length - 1, { spot: days.length ? { days, label: '' } : null })),
+    ],
+  };
 }
+
+/** Pain since a move was added to a routine: before and since, then the weeks either side. */
+function changePage(routineId, date, data, today) {
+  const changes = meaningfulChanges(data.routineChanges ?? [], R.routines.doneDays()).filter(c => c.routineId === routineId && c.date === date);
+  const x = changeShifts(data, changes, today)[0];
+  if (!x) return null;
+  const up = x.delta > 0, move = x.change.summary.replace(/^Added /, '');
+  const dates = daysFrom(addDays(date, -14), Math.min(42, 15 + daysBetween(date, today)));
+  return {
+    title: cap(move),
+    body: [
+      storyCard(`Your pain has been ${pct({ delta: x.delta, before: x.before })} ${up ? 'higher' : 'lower'} since you added ${lower(move)} on ${longDay(date)}.`, 'Average pain',
+        [['Since', x.after, up ? 'with' : 'with lower'], ['Before', x.before, 'without']]),
+      chartCard('Before and since', chart(data, dates, [], 14, { marks: [{ i: 14, texts: [`Added ${lower(move)}`] }] })),
+    ],
+  };
+}
+
+/** The last four weeks against the four before. */
+function monthPage(data, today) {
+  const x = monthTrend(data, today);
+  if (!x) return null;
+  const up = x.delta > 0;
+  const dates = daysFrom(addDays(today, -55), 56);
+  return {
+    title: 'This month',
+    body: [
+      storyCard(`Your pain has been ${pct({ delta: x.delta, before: x.before })} ${up ? 'higher' : 'lower'} over the last four weeks than the four before.`, 'Average pain',
+        [['Last four weeks', x.recent, up ? 'with' : 'with lower'], ['The four before', x.before, 'without']]),
+      chartCard('Last eight weeks', chart(data, dates, [], 55, { marks: [{ i: 28, texts: ['Four weeks ago'] }] })),
+    ],
+  };
+}
+
+/** Week by week: average pain and how much (or how hard) you exercised, on the Home chart, one point a week. */
+function weekPage(id, data, today) {
+  const x = weeklyPatterns(data, today).find(w => w.subject.id === id);
+  if (!x) return null;
+  const up = x.delta > 0, hard = id === 'derived-intensity';
+  const what = hard ? 'harder workouts' : 'more exercise';
+  const sorted = [...x.weeks].sort((a, b) => a.amount - b.amount), half = Math.floor(sorted.length / 2);
+  const avg = ws => ws.reduce((a, w) => a + w.pain, 0) / ws.length;
+  const max = Math.max(...x.weeks.map(w => w.amount)) || 1;
+  const days = x.weeks.map(w => ({ date: w.start, logged: true }));
+  const series = [
+    { key: 'pain', label: 'Pain', palette: PALETTES.pain, values: x.weeks.map(w => w.pain / 10), format: i => `${pts(x.weeks[i].pain)}/10` },
+    { key: id, label: hard ? 'Effort' : 'Exercise', palette: COOL[0], values: x.weeks.map(w => 0.05 + (w.amount / max) * 0.85),
+      format: i => (hard ? x.subject.fmt(x.weeks[i].amount) : x.subject.fmt(x.weeks[i].amount)) },
+  ];
+  const hidden = new Set(), wrap = h('div', {});
+  const draw = animate => wrap.replaceChildren(TrendChart({ days, series, hidden, focus: days.length - 1, fadeLeft: false, animate,
+    onToggle: k => { if (hidden.has(k)) hidden.delete(k); else hidden.add(k); draw(false); } }));
+  draw(true);
+  return {
+    title: hard ? 'Harder workouts' : 'Exercise',
+    body: [
+      storyCard(`Your pain is ${pct({ delta: x.delta, before: avg(sorted.slice(0, half)) })} ${up ? 'higher' : 'lower'} in weeks with ${what}.`, 'Average pain, week by week',
+        [[hard ? 'Harder weeks' : 'More exercise', avg(sorted.slice(-half)), up ? 'with' : 'with lower'], [hard ? 'Easier weeks' : 'Less exercise', avg(sorted.slice(0, half)), 'without']]),
+      chartCard(`The last ${x.weeks.length} weeks`, wrap),
+    ],
+  };
+}
+
+/** A day of the week that stands out: pain by day, then the last four weeks with that day picked out. */
+function weekdayPage(data, today) {
+  const x = weekdayPattern(data, today);
+  if (!x) return null;
+  const up = x.delta > 0, name = WEEKDAYS[x.day];
+  const order = [1, 2, 3, 4, 5, 6, 0];
+  const dates = daysFrom(addDays(today, -27), 28);
+  const days = dates.map((d, i) => (new Date(`${d}T12:00:00`).getDay() === x.day ? i : -1)).filter(i => i >= 0);
+  return {
+    title: `${name}s`,
+    body: [
+      storyCard(`Your pain is ${pct({ delta: x.delta, before: x.others })} ${up ? 'higher' : 'lower'} on ${name}s than other days.`, 'Average pain by day',
+        order.map(d => [WEEKDAYS[d].slice(0, 3), x.byDay[d], d === x.day ? `with${up ? '' : ' lower'}` : 'without'])),
+      chartCard('Last four weeks', chart(data, dates, [], days.at(-1) ?? 27, { spot: { days, label: name.slice(0, 3) } })),
+    ],
+  };
+}
+

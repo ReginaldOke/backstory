@@ -6,8 +6,7 @@ import { shareDiary, copyDiary } from '../lib/ai.js';
 import { HEALTH_IMPORT } from '../lib/health.js';
 import { HEALTH_LINES } from '../lib/health-days.js';
 import { notificationStatus, onBanners, dismiss, countVisit } from '../lib/notify.js';
-import { quickSummary, trendFindings, factorStory, scoreSplits, painLink, patternWeight, painRisks, daysSinceLogged } from '../lib/analysis.js';
-import { findInsights } from '../lib/insights.js';
+import { quickSummary, trendFindings, factorStory, scoreSplits, derivedSplits, painLink, patternWeight, painRisks, daysSinceLogged } from '../lib/analysis.js';
 import { careNotice } from '../lib/care.js';
 import { localDate, addDays, daysBetween, fmtTime, minutesSince, parseDate } from '../lib/dates.js';
 import { fmtAmount, reminderOn } from '../lib/labels.js';
@@ -17,7 +16,8 @@ import { Ruler, SelectCard, PENCIL, healthSwitch } from './controls.js';
 import { openReminderSheet, hoursSummary } from './reminder-sheet.js';
 import { justFinished } from './routines.js';
 import { dragHandles } from './sortable.js';
-import { patternsFor } from './insight.js';
+import { allPatterns, newPatterns, markPatternSeen } from '../lib/pattern-list.js';
+import { openPainMap } from './pain-map.js';
 import { calmBanner } from '../lib/milestones.js';
 import { Cheer, CHEER_TEXT, cheerPreview } from './cheer.js';
 
@@ -180,6 +180,14 @@ function NoticeSlot(ctx) {
       want.set(`c${care.key}`, () => notice(`c${care.key}`, {
         title: care.title, body: care.body, href: '#/help', full: true,
         onClose: () => { R.setSettings({ careDismissed: { ...(R.settings().careDismissed ?? {}), [care.key]: true } }); update(); },
+      }));
+    }
+    // A pattern that's new since you last looked: one at a time, until it's opened or dismissed
+    const fresh = newPatterns()[0];
+    if (fresh) {
+      want.set(`p${fresh.id}`, () => notice(`p${fresh.id}`, {
+        title: 'New pattern', body: fresh.title, href: `#/insight/${fresh.id}`,
+        onClose: () => { markPatternSeen(fresh.id); update(); },
       }));
     }
     const f = topFinding();
@@ -552,7 +560,10 @@ const changeWhat = c => (c.summary.endsWith(c.name) ? c.summary.slice(0, -c.name
 function patternsCard(today) {
   const data = R.snapshot();
   const factors = R.factors.all();
-  const head = h('h2', {}, 'Patterns');
+  // The heading, with a small way into every spot you've marked, on the 3D body
+  const mapBtn = data.painMarkers?.length ? h('button', { type: 'button', class: 'well action pain-map-btn', 'aria-label': 'Every spot you’ve marked, on the body', title: 'Where it’s hurt', onclick: openPainMap }) : null;
+  if (mapBtn) mapBtn.innerHTML = BODY_ICON;
+  const head = h('div', { class: 'pat-title' }, h('h2', {}, 'Patterns'), mapBtn);
 
   // Before the first check-in: the shape of what's coming, softly tinted
   if (!data.dailyEntries.length) {
@@ -575,6 +586,9 @@ function patternsCard(today) {
     }),
     ...scoreSplits(data, today).map(x => ({ name: x.name, href: `#/score/${x.key}`, delta: x.split.delta, early: x.split.early, phrase: SCORE_PHRASE[x.key],
       weight: patternWeight(x.split.delta, Math.min(x.split.nMore, x.split.nLess), x.split.nMore + x.split.nLess) })),
+    // Exercise and how hard it was (from routines and Apple Health), steps and hours of sleep
+    ...derivedSplits(data, today).map(x => ({ name: x.subject.name, href: x.subject.sparse ? null : `#/insight/lag.${x.subject.id}.0`, delta: x.split.delta, early: x.split.early, phrase: `on days with ${x.subject.phrase}`,
+      weight: patternWeight(x.split.delta, Math.min(x.split.nMore, x.split.nLess), x.split.nMore + x.split.nLess, x.daysSince) })),
   ].filter(a => a && a.weight != null && Math.abs(a.delta) >= 0.05);
   // Ranked by how much each counts, so what's logged on most days comes before what's logged once or twice
   const rows = [
@@ -593,7 +607,8 @@ function patternsCard(today) {
   // Up top: patterns that cleared the bar, each with a tiny sketch of its chart and its own page: what
   // comes before flares, delays, combinations, and pain since a routine started. Without any, the longest
   // bar below, in words, once it's a real difference
-  const insights = patternsFor(data, factors, findInsights(data, factors, today), today).map(x => ({ title: x.title, href: `#/insight/${x.id}`, bad: x.bad, kind: x.kind }));
+  const found = allPatterns(data, factors, today);
+  const insights = found.slice(0, 3).map(x => ({ title: x.title, href: `#/insight/${x.id}`, bad: x.bad, kind: x.kind }));
   // The one most worth saying: the strongest by the same weighing as the bars, not just the biggest gap
   const top = [...shown].sort((a, b) => Math.abs(b.weight) - Math.abs(a.weight))[0];
   const leads = insights.length ? insights
@@ -601,7 +616,8 @@ function patternsCard(today) {
   const warn = headsUp(factors, data, today);
   const above = leads.length || warn;
   return h('section', { class: 'card glass patterns' },
-    above ? h('div', { class: 'findings' }, head, warn, leads.map(findingRow)) : null,
+    above ? h('div', { class: 'findings' }, head, warn, leads.map(findingRow),
+      found.length > 3 ? h('a', { class: 'all-patterns', href: '#/patterns' }, `All ${found.length} patterns`, h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')) : null) : null,
     h('div', { class: 'pat-head' }, above ? h('span', {}) : head,
       h('span', { class: 'pat-axis', 'aria-hidden': 'true' }, h('small', {}, '← Less pain'), h('small', {}, 'More pain →'))),
     h('div', { class: 'pat-list' }, shown.map(a => patRow(a, (a.delta ?? 0) / scale))),
@@ -636,7 +652,7 @@ const SCORE_PHRASE = { stressScore: 'on days with more stress', sleepQuality: 'a
 const midName = n => (/^[A-Z][a-z]/.test(n) ? n[0].toLowerCase() + n.slice(1) : n);
 
 /** "Pain is worse two days after more long sitting": a dot for which way it points, the pattern, a chevron. */
-function findingRow(x) {
+export function findingRow(x) {
   const sketch = x.kind ? svgEl('svg', { class: 'finding-sketch', viewBox: '0 0 34 20', 'aria-hidden': 'true' }) : null;
   if (sketch) sketch.innerHTML = SKETCH[x.kind];
   return h('a', { class: `finding${sketch ? ' with-sketch' : ''}`, href: x.href },
@@ -646,8 +662,12 @@ function findingRow(x) {
     h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'));
 }
 
+const BODY_ICON = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="4.5" r="1.6"/><path d="m6 8.5 6 1.8 6-1.8M12 10.3V14m-3 6 3-6 3 6"/></svg>';
+
 // Each kind of pattern as a tiny version of its chart
-const SKETCH = {
+export const SKETCH = {
+  week: '<rect x="2" y="9" width="5" height="11" rx="1.5" class="s-soft"/><rect x="9.5" y="13" width="5" height="7" rx="1.5" class="s-teal-dot"/><rect x="17" y="7" width="5" height="13" rx="1.5" class="s-soft"/><rect x="24.5" y="14" width="5" height="6" rx="1.5" class="s-teal-dot"/>',
+  weekday: '<rect x="1" y="12" width="3" height="8" rx="1.5" class="s-soft"/><rect x="6" y="3" width="3" height="17" rx="1.5" class="s-hot"/><rect x="11" y="11" width="3" height="9" rx="1.5" class="s-soft"/><rect x="16" y="13" width="3" height="7" rx="1.5" class="s-soft"/><rect x="21" y="12" width="3" height="8" rx="1.5" class="s-soft"/><rect x="26" y="14" width="3" height="6" rx="1.5" class="s-soft"/><rect x="31" y="13" width="3" height="7" rx="1.5" class="s-soft"/>',
   flare: '<path d="M0 5 C7 5 10 13 15 14 C21 15 27 9 34 9" class="s-line s-teal"/><path d="M0 16 C8 16 12 15.5 16 15 C21 14 22 4 26 4 C30 4 31 12 34 13" class="s-line"/><circle cx="15" cy="14" r="2.2" class="s-teal-dot"/>',
   lag: '<path d="M0 15 C6 15 9 14.5 13 14 C18 13.5 19 4 23 4 C27 4 28 13 34 14 L34 20 L0 20 Z" class="s-area"/><path d="M0 15 C6 15 9 14.5 13 14 C18 13.5 19 4 23 4 C27 4 28 13 34 14" class="s-line"/><circle cx="13" cy="14" r="2.2" class="s-cause"/>',
   combo: '<line x1="10" x2="10" y1="0" y2="20" class="s-axis"/><rect x="10" y="2" width="6" height="3.6" rx="1.8" class="s-soft"/><rect x="10" y="8.2" width="7.5" height="3.6" rx="1.8" class="s-soft"/><rect x="10" y="14.4" width="22" height="3.6" rx="1.8" class="s-hot"/>',

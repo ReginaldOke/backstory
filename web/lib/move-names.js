@@ -22,13 +22,30 @@ function nearest(pattern, text) {
   return Math.min(...prev);
 }
 
+// Shorthand for kit, spelled out before matching ("DB row" is a dumbbell row)
+const SHORT = { db: 'dumbbell', dbs: 'dumbbell', bb: 'barbell', kb: 'kettlebell', kbs: 'kettlebell', bw: 'bodyweight', sa: 'single arm', sl: 'single leg' };
+
+/**
+ * Whether a name's words cover a move's, in order, each word whole or cut short ("sun sal a" for "sun
+ * salutation a"). The move's name needs two words or more, one of them whole, so "press" isn't "pressdown".
+ */
+function shortFor(words, alias) {
+  if (alias.length < 2) return false;
+  for (let i = 0; i + alias.length <= words.length; i++) {
+    if (!alias.some((a, k) => words[i + k] === a)) continue;
+    if (alias.every((a, k) => { const w = words[i + k]; return w === a || (w.length >= 3 && a.startsWith(w)); })) return true;
+  }
+  return false;
+}
+
 /**
  * The entry whose names best fit `name`, or null. Each entry has `names`. An exact name (as a whole
  * word, or run together: "pullup") wins, the longest first, so "side plank" beats "plank"; failing
- * that, a name within a typo or two of part of it ("glute brdige").
+ * that or when longer, one written short ("sun sal a", "bulg split squat"); failing that, a name within a typo or two of part
+ * of it ("glute brdige").
  */
 export function findByName(entries, name) {
-  const n = normName(name);
+  const n = normName(name).split(' ').map(w => SHORT[w] ?? w).join(' ');
   if (!n) return null;
   const words = ` ${n} `, joined = n.replace(/ /g, '');
   let best = null, bestLen = 0;
@@ -37,6 +54,14 @@ export function findByName(entries, name) {
       const a = normName(alias), aj = a.replace(/ /g, '');
       const hit = words.includes(` ${a} `) || (aj.length >= 5 && joined.includes(aj));
       if (hit && aj.length > bestLen) { best = entry; bestLen = aj.length; }
+    }
+  }
+  // A longer name written short beats a shorter exact one: "bulg split squat" is a Bulgarian, not a split squat
+  const nw = n.split(' ');
+  for (const entry of entries) {
+    for (const alias of entry.names) {
+      const a = normName(alias), aj = a.replace(/ /g, '');
+      if (aj.length > bestLen && shortFor(nw, a.split(' '))) { best = entry; bestLen = aj.length; }
     }
   }
   // A longer name a typo or two away beats a shorter exact one ("bulgarain split squat" is a Bulgarian, not a

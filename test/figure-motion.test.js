@@ -12,9 +12,11 @@ const STEPS = 60;
 export function problems(move) {
   const out = [];
   let prev = null;
-  for (let i = 0; i <= STEPS; i++) {
-    const p = poseAt(move, i / STEPS);
-    const at = `at ${Math.round((i / STEPS) * 100)}%`;
+  // A flow runs through all its key poses, so every glide between them is checked
+  const end = move.seq ? move.seq.length - 1 : 1, steps = STEPS * end;
+  for (let i = 0; i <= steps; i++) {
+    const p = poseAt(move, (i / steps) * end);
+    const at = `at ${Math.round((i / steps) * 100)}%`;
     if (move.floor !== false) {
       for (const k of ['sh', 'mid', 'hip', 'eN', 'hN', 'kN', 'fN', 'eF', 'hF', 'kF', 'fF']) if (p[k][1] > FLOOR + 3) out.push(`${k} through the floor ${at}`);
       if (p.head[1] + 8.5 > FLOOR + 4) out.push(`head through the floor ${at}`);
@@ -24,7 +26,7 @@ export function problems(move) {
       if (jump > 9) out.push(`jumps ${jump.toFixed(0)}px ${at}`);
     }
     prev = p;
-    if (!move.pa || move.view) continue;
+    if (!(move.pa || move.seq) || move.view) continue;
     const flip = move.supine ? -1 : 1;
     for (const side of ['N', 'F']) {
       const thigh = deg(p.hip, p[`k${side}`]), shin = deg(p[`k${side}`], p[`f${side}`]);

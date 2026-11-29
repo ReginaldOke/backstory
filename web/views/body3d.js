@@ -20,7 +20,11 @@ export function webglAvailable() {
 }
 
 /** markers: array of { regionId, side, intensity, modelPoint? }, mutated in place. */
-export function Body3D({ markers, defaultIntensity = () => 5, onChange = () => {}, onAdd = () => {} }) {
+/**
+ * readOnly: for looking, not marking (the map of every spot so far). Taps then name the spot instead of
+ * adding one, there are no chips, and a marker's `scale` and `label` (how often it was marked) are used.
+ */
+export function Body3D({ markers, defaultIntensity = () => 5, onChange = () => {}, onAdd = () => {}, readOnly = false }) {
   const canvas = h('canvas', { class: 'body3d-canvas', role: 'img', 'aria-label': '3D body. Drag to turn it, pinch to zoom, tap where it hurts.' });
   const label = h('div', { class: 'body3d-label', 'aria-live': 'polite' });
   const chips = h('div', { class: 'chips wrap center body3d-chips' });
@@ -78,12 +82,15 @@ export function Body3D({ markers, defaultIntensity = () => 5, onChange = () => {
       const color = new THREE.Color().setHSL(0.01, 1, 0.62 - m.intensity * 0.012);
       const core = new THREE.Mesh(new THREE.SphereGeometry(0.026, 20, 16), new THREE.MeshBasicMaterial({ color }));
       const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
-      glow.scale.setScalar(0.22 + m.intensity * 0.012);
+      glow.scale.setScalar((0.22 + m.intensity * 0.012) * (m.scale ?? 1));
+      core.scale.setScalar(m.scale ? Math.sqrt(m.scale) : 1);
+      core.userData.marker = m;
       core.position.copy(p);
       glow.position.copy(p);
       glow.userData.pulse = Math.random() * Math.PI * 2;
       markerGroup.add(core, glow);
     }
+    if (readOnly) return;
     chips.replaceChildren(...markers.map(m => h('button', {
       type: 'button', class: 'chip spot', 'aria-label': `Remove ${regionById[m.regionId].displayName}`,
       onclick: () => { removeRegion(m.regionId); },
@@ -140,6 +147,12 @@ export function Body3D({ markers, defaultIntensity = () => 5, onChange = () => {
   function pick(e) {
     const r = canvas.getBoundingClientRect();
     raycaster.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
+    // Just looking: a tap on a spot says what it is
+    if (readOnly) {
+      const spot = raycaster.intersectObjects(markerGroup.children.filter(o => o.isMesh), false)[0]?.object.userData.marker;
+      if (spot) say(spot.label ?? regionById[spot.regionId].displayName);
+      return;
+    }
     const hit = raycaster.intersectObjects(meshes, false)[0];
     if (!hit) return;
     const point = body.worldToLocal(hit.point.clone());

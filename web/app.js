@@ -6,6 +6,7 @@ import { CheckinView } from './views/checkin.js';
 import { SetupView } from './views/setup.js';
 import { FactorDetailView, ScoreView } from './views/factor.js';
 import { InsightView } from './views/insight.js';
+import { PatternsView } from './views/patterns.js';
 import { RoutinesView, RoutineView, RoutineRunView } from './views/routines.js';
 import { BrowseView, LibraryRoutineView } from './views/library.js';
 import { SettingsView } from './views/settings.js';
@@ -43,6 +44,7 @@ const routes = [
   [/^\/factor\/([\w-]+)$/, FactorDetailView],
   [/^\/score\/(\w+)$/, ScoreView],
   [/^\/insight\/([\w.-]+)$/, InsightView],
+  [/^\/patterns$/, PatternsView],
   [/^\/routines$/, RoutinesView],
   [/^\/routines\/browse$/, BrowseView],
   [/^\/routines\/browse\/([\w-]+)$/, LibraryRoutineView],

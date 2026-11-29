@@ -4,7 +4,7 @@ import { h, s as svg, toast, iconButton, confirmSheet, sheet, vibrate } from '..
 import { progressRows, moveText } from '../lib/progress.js';
 import { smoothPath } from './chart.js';
 import * as R from '../lib/repos.js';
-import { localDate, dayLabel, parseDate } from '../lib/dates.js';
+import { localDate, dayLabel, parseDate, daysBetween } from '../lib/dates.js';
 import { bumpLastNumber, parseReminder, formatReminder } from '../lib/labels.js';
 import { checkinDraft } from './checkin.js';
 import { MoveFigure, figureTop } from './figure.js';
@@ -173,6 +173,10 @@ const defaultMeasure = name => R.measureOf({ name });
 function sessionFor(r, date, fromCheckin) {
   const key = `${r?.id ?? 'new'}|${date}`;
   if (sessions.has(key)) return sessions.get(key);
+  // What was typed last time the page was open, unless the routine or the day's session has been saved since
+  const kept = draftOf(key);
+  const since = x => x?.updatedAt && x.updatedAt > kept.savedAt;
+  if (kept && !since(r) && !since(r ? R.routines.sessionOn(r.id, date) : null)) { sessions.set(key, kept); return kept; }
   const logged = r ? R.routines.sessionOn(r.id, date) : null;
   const now = new Map((logged?.log ?? []).map(x => [x.name, x]));
   const before = r ? R.routines.lastEntries(r.id, date) : new Map();
@@ -204,6 +208,82 @@ function sessionFor(r, date, fromCheckin) {
   sessions.set(key, s);
   return s;
 }
+
+// ---------- Kept as you go ----------
+// Everything typed on a routine's page or in the player is kept the moment it changes: the routine itself
+// (its name, moves and reminders) saves to the routine, and the day's entries wait as a draft, so closing
+// the app loses nothing. Done is still what logs the session.
+const DRAFT_DAYS = 7;
+const drafts = () => R.settings().routineDrafts ?? {};
+
+function draftOf(key) {
+  const d = drafts()[key];
+  if (!d || daysBetween(d.date, localDate()) > DRAFT_DAYS) return null;
+  return { ...structuredClone(d), timedMoves: new Set(d.timedMoves ?? []) };
+}
+
+function dropDraft(key) {
+  const all = drafts();
+  if (!(key in all)) return;
+  const { [key]: _, ...rest } = all;
+  R.setSettings({ routineDrafts: rest }, { quiet: true });
+}
+
+/** Keeps a session as it stands: the routine when it can be saved, and the day's entries as a draft. */
+function keep(s) {
+  if (!sessions.has(s.key)) return; // already saved with Done, or deleted
+  const name = s.name.trim() || (s.group === null && !s.id ? autoName(s) : '');
+  const items = s.items.filter(it => it.name.trim());
+  const group = s.group?.trim() || null;
+  if (name && items.length && (s.group === null || group)) {
+    const moves = items.map(templateOf), schedule = [...new Set(s.schedule)].sort();
+    const existing = s.id ? R.routines.get(s.id) : null;
+    if (!existing && !s.id) {
+      // A new routine exists from its first move, so it's in the list even if the page is closed
+      const made = R.routines.save(null, { name, items: moves, schedule, measure: s.measure, ...(s.icon ? { icon: s.icon } : {}) });
+      const old = s.key;
+      sessions.delete(old);
+      dropDraft(old);
+      s.id = made.id;
+      s.key = `${made.id}|${s.date}`;
+      sessions.set(s.key, s);
+      if (location.hash.startsWith('#/routine/new')) history.replaceState(history.state, '', location.hash.replace('/routine/new', `/routine/${made.id}`));
+    } else if (existing) {
+      if (existing.group && group && existing.group !== group) R.routines.renameGroup(existing.group, group);
+      const changed = existing.name !== name || (existing.group ?? null) !== group || JSON.stringify(existing.items) !== JSON.stringify(moves)
+        || existing.schedule.join() !== schedule.join() || (existing.measure ?? null) !== s.measure || (s.icon && existing.icon !== s.icon);
+      if (changed) R.routines.save(s.id, { name, group, measure: s.measure, items: moves, schedule, ...(s.icon ? { icon: s.icon } : {}) });
+    }
+  }
+  const { timedMoves, logged, ...rest } = s;
+  R.setSettings({ routineDrafts: { ...prune(drafts()), [s.key]: { ...structuredClone(rest), timedMoves: [...(timedMoves ?? [])], savedAt: new Date().toISOString() } } }, { quiet: true });
+}
+const prune = all => Object.fromEntries(Object.entries(all).filter(([, d]) => daysBetween(d.date, localDate()) <= DRAFT_DAYS));
+
+// Changes are kept a moment after they're made, and straight away when the app is put away
+const pending = new Set();
+let keepTimer = 0;
+export function keepSoon(s) {
+  pending.add(s);
+  clearTimeout(keepTimer);
+  keepTimer = setTimeout(keepNow, 500);
+}
+function keepNow() {
+  clearTimeout(keepTimer);
+  for (const s of pending) keep(s);
+  pending.clear();
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', keepNow);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) keepNow(); });
+  window.addEventListener('hashchange', keepNow);
+}
+/** Keeps a page's session whenever anything on it is typed, ticked or tapped. */
+const keepOn = (el, s) => {
+  const soon = () => keepSoon(s);
+  for (const type of ['input', 'change', 'click', 'pointerup']) el.addEventListener(type, () => setTimeout(soon, 0));
+  return el;
+};
 
 /**
  * Saves the routine (name, moves, reminders) and, if any move is ticked, that day's session.
@@ -259,6 +339,8 @@ function saveOne(s, { markDone = false } = {}) {
     if (live) { live.selections.set(r.linkedFactorId, 1); live.intensity.set(r.linkedFactorId, s.intensity); }
   }
   sessions.delete(s.key);
+  dropDraft(s.key);
+  pending.delete(s);
   s.logged = logIt;
   return r;
 }
@@ -954,6 +1036,8 @@ export function RoutineView(ctx) {
       group, name: dayNames[i], groupOrder: i, schedule: [], items: items(d).map(templateOf), ...(s.icon ? { icon: s.icon } : {}),
     }));
     sessions.delete(s.key);
+    dropDraft(s.key);
+    pending.delete(s);
     toast(`${days.length} variations added`);
     location.replace(`#/routine/${made[0].id}?${stay}`);
   }
@@ -964,6 +1048,7 @@ export function RoutineView(ctx) {
     if (!s.name.trim()) { toast('Give the routine a name'); title.focus(); return null; }
     const r2 = R.routines.save(null, { name: s.name.trim(), items: s.items.filter(it => it.name.trim()).map(templateOf), schedule: s.schedule, ...(s.icon ? { icon: s.icon } : {}) });
     sessions.delete(s.key);
+    dropDraft(s.key);
     s.id = r2.id;
     s.key = `${r2.id}|${date}`;
     sessions.set(s.key, s);
@@ -993,7 +1078,7 @@ export function RoutineView(ctx) {
     },
   }) : null;
   if (chartBtn) chartBtn.innerHTML = CHART;
-  return h('div', { class: 'view routine-page' },
+  return keepOn(h('div', { class: 'view routine-page' },
     h('header', { class: 'top-bar' },
       iconButton('‹', 'Back', () => history.back()),
       date === localDate() ? h('span') : h('span', { class: 'eyebrow' }, dayLabel(date)),
@@ -1002,7 +1087,7 @@ export function RoutineView(ctx) {
     picker.row,
     variationTabs(),
     progress,
-    fillBody());
+    fillBody()), s);
 
   // The routine itself: moves, how it went, the timer, reminders
   function fillBody() {
@@ -1016,6 +1101,8 @@ export function RoutineView(ctx) {
       type: 'button', class: 'link-danger', onclick: async () => {
         if (await confirmSheet(`Delete ${R.routineLabel(r)}?`, 'Past sessions stay in your history.', 'Delete', { danger: true })) {
           sessions.delete(s.key);
+          dropDraft(s.key);
+          pending.delete(s);
           R.routines.archive(r.id);
           // Deleting a variation goes to the next one left in the group
           const left = r.group ? R.routines.group(r) : [];
@@ -1332,7 +1419,7 @@ export function RoutineRunView(ctx) {
   ctx.onCleanup(() => clocks.forEach((c, it) => { if (c.start) keepTime(s, it.name, fmtClock(Date.now() - c.start)); }));
   // The screen stays on while you follow along, so the phone doesn't lock mid-move
   ctx.onCleanup(keepAwake());
-  const root = h('div', { class: 'flow' });
+  const root = keepOn(h('div', { class: 'flow' }), s);
   const back = () => { location.replace(`#/routine/${r.id}?date=${date}${fromCheckin ? '&from=checkin' : ''}`); };
   const go = to => { if (to < 0 || to >= moves.length || to === i) return; dir = Math.sign(to - i); i = to; vibrate(4); render(); };
 

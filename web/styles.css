@@ -1185,7 +1185,7 @@ a.routine-card:active { transform: scale(0.98); background: rgba(255, 255, 255, 
 .routine-title:hover { border-bottom-color: var(--line); }
 /* Play and Done match the back button: same glass, same height */
 .play-btn { color: var(--ink); }
-.icon-btn.done-btn { width: auto; border-radius: 22px; padding: 0 18px; font-size: 16px; font-weight: 500; color: var(--ink); }
+.icon-btn.done-btn { width: auto; border-radius: 999px; padding: 0 18px; font-size: 16px; font-weight: 500; color: var(--ink); }
 .play-btn svg { transform: translateX(1px); }
 /* Import: paste or open a file, and see what it reads as it reads it */
 .icon-btn[hidden] { display: none; }
@@ -2299,7 +2299,6 @@ input.set-label:focus { outline: none; color: var(--ink); }
   .emoji-own,
   .glass-input,
   .home-section,
-  .icon-btn.done-btn,
   .import-clash,
   .lib-card,
   .lib-thumb,
@@ -2455,3 +2454,17 @@ input.set-label:focus { outline: none; color: var(--ink); }
 @keyframes fv-spin { to { transform: rotate(360deg); } }
 /* A set still on its usual name ("Push-ups (2)") is lighter, so it reads as a repeat */
 input.set-label.auto { color: var(--ink-3); }
+
+/* Patterns heading with the small body that opens every spot marked so far */
+.pat-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pain-map-btn { flex: none; margin: -8px 0 4px; border: 0; padding: 0; cursor: pointer; transition: scale .15s var(--ease-out); }
+.pain-map-btn:active { scale: .92; }
+.all-patterns { display: flex; align-items: center; justify-content: space-between; padding-left: 18px; font-size: 14px; color: var(--ink-2); text-decoration: none; }
+.all-patterns .chev { color: var(--ink-3); }
+.pain-map .segmented { align-self: center; }
+.pain-map-stage { margin: 0 calc(-1 * var(--gutter)); }
+.pain-map-stage .body3d { height: min(58vh, 520px); }
+.pain-map-list { display: flex; flex-direction: column; }
+.pain-map-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--well); font-size: 15px; }
+.pain-map-row:last-child { border-bottom: 0; }
+.pain-map-row strong { width: 32px; text-align: right; font-weight: 500; font-variant-numeric: tabular-nums; }

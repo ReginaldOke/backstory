@@ -484,6 +484,54 @@ export function painRisks(factors, data, today = localDate()) {
   return out.sort((a, b) => b.delta - a.delta);
 }
 
+// ---------- Things worked out from other data ----------
+// Tested like logged items. Exercise: minutes of workouts from Apple Health, or 20 minutes for each routine
+// session on a day without them. How hard: the effort set on the day's routine sessions (1 to 3). Steps and
+// hours of sleep come from Apple Health and are only counted on days that have them (sparse).
+const SESSION_MINUTES = 20;
+function exerciseByDate(data) {
+  const m = new Map();
+  for (const d of data.healthDays ?? []) {
+    const mins = (d.workouts ?? []).reduce((n, w) => n + (w.minutes ?? 0), 0);
+    if (mins > 0) m.set(d.date, mins);
+  }
+  const sessions = new Map();
+  for (const c of data.routineCompletions ?? []) if (c.completed) { const d = c.date ?? localDate(new Date(c.timestamp)); sessions.set(d, (sessions.get(d) ?? 0) + 1); }
+  for (const [d, n] of sessions) m.set(d, Math.max(m.get(d) ?? 0, n * SESSION_MINUTES));
+  return m;
+}
+function intensityByDate(data) {
+  const m = new Map();
+  for (const c of data.routineCompletions ?? []) {
+    if (!c.completed || !c.intensity) continue;
+    const d = c.date ?? localDate(new Date(c.timestamp));
+    m.set(d, Math.max(m.get(d) ?? 0, c.intensity));
+  }
+  return m;
+}
+const healthBy = key => data => new Map((data.healthDays ?? []).filter(d => d[key] != null).map(d => [d.date, d[key]]));
+export const DERIVED = [
+  { id: 'derived-exercise', name: 'Exercise', phrase: 'more exercise', measureType: 'derived', values: exerciseByDate, fmt: v => fmtMinutes(Math.round(v)) },
+  { id: 'derived-intensity', name: 'Harder workouts', phrase: 'harder workouts', measureType: 'derived', values: intensityByDate, fmt: v => ['', 'Easy', 'Moderate', 'Hard'][Math.round(v)] ?? `${v}` },
+  { id: 'derived-steps', name: 'Steps', phrase: 'more steps', measureType: 'derived', sparse: true, values: healthBy('steps'), fmt: v => `${Math.round(v).toLocaleString()} steps` },
+  { id: 'derived-sleephours', name: 'Hours of sleep', phrase: 'more sleep', measureType: 'derived', sparse: true, values: healthBy('sleepHours'), fmt: v => `${Math.round(v * 10) / 10} h` },
+];
+
+/** Exercise, effort, steps and sleep hours against pain over the same four weeks as a factor's story. */
+export function derivedSplits(data, today = localDate()) {
+  const since = addDays(today, -(STORY_DAYS - 1));
+  const entries = data.dailyEntries.filter(e => e.painScore != null && e.date >= since && e.date <= today);
+  const pain = painByDate(entries), dates = entries.map(e => e.date);
+  return DERIVED.map(d => {
+    const values = d.values(data);
+    // How exercise, effort and the rest ran on the check-in days: days without a session are 0, except
+    // for steps and sleep, which only count where Apple Health has them
+    const vals = d.sparse ? values : new Map(dates.map(x => [x, values.get(x) ?? 0]));
+    const logged = [...values.keys()].filter(x => x <= today && values.get(x) > 0).sort().at(-1);
+    return { subject: d, split: amountSplit(pain, vals, dates, { scores: true }), daysSince: logged ? daysBetween(logged, today) : Infinity };
+  }).filter(x => x.split);
+}
+
 /**
  * The check-in's own scores against pain, over the same four weeks as factorStory: days with higher
  * stress (or sleep, or eating) against days with lower. [{ key, name, split }] where there's enough.
