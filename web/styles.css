@@ -2461,7 +2461,33 @@ input.set-label.auto { color: var(--ink-3); }
 .pain-map-btn:active { scale: .92; }
 .all-patterns { display: flex; align-items: center; justify-content: space-between; padding-left: 18px; font-size: 14px; color: var(--ink-2); text-decoration: none; }
 .all-patterns .chev { color: var(--ink-3); }
-.pain-map .segmented { align-self: center; }
+/* The range's days (or weeks) under the body: a tick each, tinted by pain as the calendar is. Press and
+   slide: the thumb follows the finger and the ticks near it lift, then it glides onto the step on release */
+.pm-time { display: flex; align-items: center; gap: 12px; }
+.pm-play { cursor: pointer; transition: scale .15s var(--ease-out), opacity .2s; }
+.pm-play:active { scale: .92; }
+.pm-play:disabled { opacity: .35; cursor: default; }
+.pm-strip { position: relative; flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; outline: none; }
+.pm-ticks { flex: 1; height: 100%; display: flex; align-items: center; gap: var(--gap, 2px); }
+.pm-tick {
+  --lift: 0; flex: 1; min-width: 0; height: 8px; border-radius: 4px; background: var(--well);
+  transform: scaleY(calc(1 + var(--lift) * 1.6)); transition: transform .32s var(--spring), opacity .3s;
+}
+.pm-tick.logged { background: linear-gradient(180deg, var(--dot), var(--dot2)); height: 14px; }
+.pm-strip.sliding .pm-tick { transition: transform .12s var(--ease-out), opacity .3s; }
+.pm-strip.picking .pm-tick { opacity: calc(.4 + var(--lift) * .6); }
+.pm-thumb {
+  position: absolute; left: 0; top: 50%; width: 10px; height: 32px; margin-top: -16px; border-radius: 5px; pointer-events: none;
+  background: linear-gradient(180deg, var(--dot, #fff), var(--dot2, #ddd));
+  box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px rgba(255, 255, 255, 0.85), 0 6px 16px -4px var(--dot2, transparent);
+  opacity: 0; scale: .6;
+  transition: transform .38s var(--spring), opacity .2s, scale .3s var(--spring), background .25s;
+}
+.pm-strip.picking .pm-thumb { opacity: 1; scale: 1; }
+.pm-strip.sliding .pm-thumb { transition: opacity .2s, scale .3s var(--spring), background .25s; scale: 1.12; }
+.pm-strip:focus-visible { border-radius: 8px; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.5); }
+.pm-when { margin: -6px 0 0; text-align: center; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; min-height: 1.4em; }
+.pm-when strong { font-weight: 500; color: var(--ink); }
 .pain-map-stage { margin: 0 calc(-1 * var(--gutter)); }
 .pain-map-stage .body3d { height: min(58vh, 520px); }
 .pain-map-list { display: flex; flex-direction: column; }

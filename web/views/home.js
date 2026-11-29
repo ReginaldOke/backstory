@@ -1,5 +1,5 @@
 // Dashboard: today's pain, trend, patterns, movement, routine, and sharing the diary with an AI chat.
-import { h, s as svgEl, segmented, sheet, toast, iconButton } from '../lib/ui.js';
+import { h, s as svgEl, sheet, toast, iconButton, chartRanges, rangePicker } from '../lib/ui.js';
 import * as R from '../lib/repos.js';
 import * as reminders from '../lib/reminders.js';
 import { shareDiary, copyDiary } from '../lib/ai.js';
@@ -424,31 +424,9 @@ function trendCard(today) {
     }));
 }
 
-/**
- * The range buttons for this much history: none for a week or less, then 1W and 2W (so every day can be
- * seen), adding 1M past two weeks, and longer ranges as the diary grows. Four at most: 1W and the three longest.
- */
-export function chartRanges(span) {
-  const all = [[7, '1W', 0], [14, '2W', 8], [30, '1M', 15], [90, '3M', 31], [180, '6M', 91], [365, '1Y', 181]];
-  const fit = all.filter(([, , need]) => span >= need);
-  const shown = fit.length > 4 ? [fit[0], ...fit.slice(-3)] : fit;
-  return shown.length > 1 ? shown : [];
-}
-
-const RANGE_WORDS = { 7: '1 week', 14: '2 weeks', 30: '1 month', 90: '3 months', 180: '6 months', 365: '1 year' };
-
-/**
- * Up to three ranges are buttons; past that, one quiet pill that opens the phone's own picker,
- * showing the range in words. Nothing at all while there's only one range.
- */
+/** The range control for Trends: changing it redraws Home. */
 function rangeControl(ranges) {
-  const pick = v => { ui.range = Number(v); rerender(); };
-  if (ranges.length < 2) return null;
-  if (ranges.length <= 3) return segmented(ranges.map(([v, label]) => [v, label]), ui.range, pick, 'Range');
-  const select = h('select', { 'aria-label': 'Range', onchange: e => pick(e.target.value) },
-    ranges.map(([v]) => h('option', { value: v }, RANGE_WORDS[v])));
-  select.value = String(ui.range);
-  return h('label', { class: 'range-pick glass' }, select, h('span', { class: 'range-chev', 'aria-hidden': 'true' }));
+  return rangePicker(ranges, ui.range, v => { ui.range = v; rerender(); });
 }
 
 // Chart lines that aren't stressors or helpers; the user's own sliders are 'c:<id>'

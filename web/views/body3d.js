@@ -75,6 +75,7 @@ export function Body3D({ markers, defaultIntensity = () => 5, onChange = () => {
   // ---------- markers ----------
   const halo = haloTexture();
   function drawMarkers() {
+    if (readOnly) return syncMarkers();
     markerGroup.clear();
     for (const m of markers) {
       const p = m.modelPoint ? new THREE.Vector3(m.modelPoint.x, m.modelPoint.y, m.modelPoint.z) : anchorPoint(m.regionId);
@@ -95,6 +96,98 @@ export function Body3D({ markers, defaultIntensity = () => 5, onChange = () => {
       type: 'button', class: 'chip spot', 'aria-label': `Remove ${regionById[m.regionId].displayName}`,
       onclick: () => { removeRegion(m.regionId); },
     }, regionById[m.regionId].displayName, h('span', { 'aria-hidden': 'true' }, ' ✕'))));
+  }
+
+  // Just looking, the spots move as the markers change (the timeline scrubbing or playing through days):
+  // each new spot takes over the nearest one already showing and travels round the body to its place, so
+  // pain is seen moving rather than blinking. Extra spots split off the nearest one; spots no longer there
+  // drift into the nearest that stays as they shrink. All on springs, so they settle with a little give.
+  let live = [];
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // Positions travel around the body's upright axis (angle, distance out, height), so a spot going from
+  // one side of the back to the other follows the back rather than cutting through it
+  const toCyl = p => ({ a: Math.atan2(p.x, p.z), r: Math.hypot(p.x, p.z), y: p.y });
+  const spring = () => ({ x: 0, v: 0, to: 0 });
+  /** Sends a spot towards a place, turning the short way round the body. */
+  const aim = (sp, at) => {
+    let a = at.a;
+    while (a - sp.a.x > Math.PI) a -= 2 * Math.PI;
+    while (a - sp.a.x < -Math.PI) a += 2 * Math.PI;
+    sp.a.to = a; sp.r.to = at.r; sp.y.to = at.y;
+  };
+  function newSpot(at, color) {
+    const core = new THREE.Mesh(new THREE.SphereGeometry(0.026, 20, 16), new THREE.MeshBasicMaterial({ color }));
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo, color: color.clone(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+    core.scale.setScalar(0.001);
+    glow.scale.setScalar(0.001);
+    glow.userData.pulse = Math.random() * Math.PI * 2;
+    markerGroup.add(core, glow);
+    const s = { core, glow, a: spring(), r: spring(), y: spring(), sc: spring(), gl: spring(), color };
+    s.a.x = s.a.to = at.a; s.r.x = s.r.to = at.r; s.y.x = s.y.to = at.y;
+    return s;
+  }
+  function syncMarkers() {
+    const wanted = [];
+    for (const m of markers) {
+      const p = m.modelPoint ? new THREE.Vector3(m.modelPoint.x, m.modelPoint.y, m.modelPoint.z) : anchorPoint(m.regionId);
+      if (p) wanted.push({ m, p, at: toCyl(p), color: new THREE.Color().setHSL(0.01, 1, 0.62 - m.intensity * 0.012) });
+    }
+    const here = live.filter(s => !s.gone);
+    const dist = (s, w) => w.p.distanceTo(new THREE.Vector3(s.r.x * Math.sin(s.a.x), s.y.x, s.r.x * Math.cos(s.a.x)));
+    // Nearest pairs first
+    const pairs = here.flatMap(s => wanted.map(w => [dist(s, w), s, w])).sort((x, y) => x[0] - y[0]);
+    const takenS = new Set(), takenW = new Map();
+    for (const [, sp, w] of pairs) if (!takenS.has(sp) && !takenW.has(w)) { takenS.add(sp); takenW.set(w, sp); }
+    for (const w of wanted) {
+      let sp = takenW.get(w);
+      if (!sp) {
+        // A new spot grows out of the nearest one showing, or in place when there's none
+        const from = here.reduce((b, x) => (dist(x, w) < (b ? dist(b, w) : Infinity) ? x : b), null);
+        sp = newSpot(from ? { a: from.a.x, r: from.r.x, y: from.y.x } : w.at, w.color);
+        live.push(sp);
+      }
+      Object.assign(sp, { gone: false, color: w.color });
+      aim(sp, w.at);
+      sp.sc.to = w.m.scale ? Math.sqrt(w.m.scale) : 1;
+      sp.gl.to = (0.22 + w.m.intensity * 0.012) * (w.m.scale ?? 1);
+      sp.core.userData.marker = w.m;
+    }
+    for (const sp of here) {
+      if (takenS.has(sp)) continue;
+      sp.gone = true;
+      sp.core.userData.marker = null;
+      sp.sc.to = 0; sp.gl.to = 0;
+      const into = wanted.reduce((b, w) => (dist(sp, w) < (b ? dist(sp, b) : Infinity) ? w : b), null);
+      if (into) aim(sp, into.at);
+    }
+  }
+  // A spring that settles in about a third of a second with a touch of overshoot
+  const K = 170, C = 2 * 0.72 * Math.sqrt(K);
+  let lastStep = performance.now();
+  function easeMarkers() {
+    const now = performance.now(), dt = Math.min(0.04, (now - lastStep) / 1000);
+    lastStep = now;
+    const blend = reduce ? 1 : 1 - Math.exp(-dt / 0.12);
+    live = live.filter(s => {
+      for (const k of ['a', 'r', 'y', 'sc', 'gl']) {
+        const q = s[k];
+        if (reduce) { q.x = q.to; q.v = 0; continue; }
+        q.v += (K * (q.to - q.x) - C * q.v) * dt;
+        q.x += q.v * dt;
+      }
+      s.core.scale.setScalar(Math.max(0.001, s.sc.x));
+      s.glow.scale.setScalar(Math.max(0.001, s.gl.x));
+      s.core.position.set(s.r.x * Math.sin(s.a.x), s.y.x, s.r.x * Math.cos(s.a.x));
+      s.glow.position.copy(s.core.position);
+      s.core.material.color.lerp(s.color, blend);
+      s.glow.material.color.lerp(s.color, blend);
+      if (s.gone && s.gl.x < 0.01 && Math.abs(s.gl.v) < 0.05) {
+        markerGroup.remove(s.core, s.glow);
+        s.core.geometry.dispose(); s.core.material.dispose(); s.glow.material.dispose();
+        return false;
+      }
+      return true;
+    });
   }
 
   /** Surface point for a region without a saved tap point: cast a ray at the region's anchor from outside. */
@@ -149,7 +242,7 @@ export function Body3D({ markers, defaultIntensity = () => 5, onChange = () => {
     raycaster.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
     // Just looking: a tap on a spot says what it is
     if (readOnly) {
-      const spot = raycaster.intersectObjects(markerGroup.children.filter(o => o.isMesh), false)[0]?.object.userData.marker;
+      const spot = raycaster.intersectObjects(markerGroup.children.filter(o => o.isMesh && o.userData.marker), false)[0]?.object.userData.marker;
       if (spot) say(spot.label ?? regionById[spot.regionId].displayName);
       return;
     }
@@ -206,6 +299,7 @@ export function Body3D({ markers, defaultIntensity = () => 5, onChange = () => {
       skin.opacity = ease;
       if (k === 1) introStart = null;
     }
+    if (readOnly) easeMarkers();
     for (const s of markerGroup.children) if (s.isSprite) s.material.opacity = 0.65 + 0.35 * Math.sin(t * 3 + s.userData.pulse);
     controls.update();
     renderer.render(scene, camera);
@@ -225,6 +319,8 @@ export function Body3D({ markers, defaultIntensity = () => 5, onChange = () => {
     drawMarkers();
     onChange(markers);
   };
+  /** Just looking: swaps in a new set of spots, keeping their size and label. */
+  root.showMarkers = arr => { markers.splice(0, markers.length, ...arr); drawMarkers(); };
   return root;
 }
 
@@ -416,6 +512,7 @@ export function RegionList({ markers, defaultIntensity = () => 5, onChange = () 
     }, r.displayName);
   }));
   root.setMarkers = arr => { markers.splice(0, markers.length, ...arr.map(m => ({ ...m }))); render(); onChange(markers); };
+  root.showMarkers = arr => { markers.splice(0, markers.length, ...arr); render(); };
   render();
   return root;
 }

@@ -63,6 +63,34 @@ export function segmented(options, value, onChange, label) {
   return el;
 }
 
+/**
+ * The time ranges for this much history (in days): none for a week or less, then 1W and 2W (so every day
+ * can be seen), adding 1M past two weeks, and longer ranges as the diary grows. Four at most: 1W and the
+ * three longest. Used by Trends and the map of where it's hurt, so both offer the same choices.
+ */
+export function chartRanges(span) {
+  const all = [[7, '1W', 0], [14, '2W', 8], [30, '1M', 15], [90, '3M', 31], [180, '6M', 91], [365, '1Y', 181]];
+  const fit = all.filter(([, , need]) => span >= need);
+  const shown = fit.length > 4 ? [fit[0], ...fit.slice(-3)] : fit;
+  return shown.length > 1 ? shown : [];
+}
+
+const RANGE_WORDS = { 7: '1 week', 14: '2 weeks', 30: '1 month', 90: '3 months', 180: '6 months', 365: '1 year' };
+
+/**
+ * Up to three ranges are buttons; past that, one quiet pill that opens the phone's own picker,
+ * showing the range in words. Nothing at all while there's only one range.
+ */
+export function rangePicker(ranges, value, onPick) {
+  const pick = v => onPick(Number(v));
+  if (ranges.length < 2) return null;
+  if (ranges.length <= 3) return segmented(ranges.map(([v, label]) => [v, label]), value, pick, 'Range');
+  const select = h('select', { 'aria-label': 'Range', onchange: e => pick(e.target.value) },
+    ranges.map(([v]) => h('option', { value: v }, RANGE_WORDS[v])));
+  select.value = String(value);
+  return h('label', { class: 'range-pick glass' }, select, h('span', { class: 'range-chev', 'aria-hidden': 'true' }));
+}
+
 // Text glyphs like ‹ sit off-centre in most fonts, so common icons are drawn as SVG
 const SVG_ICONS = {
   // Nudged a touch toward its point: a chevron reads as the triangle it outlines, whose weight sits
@@ -119,11 +147,13 @@ export function sheet(build, { onClose, tall = false, full = false } = {}) {
   const y = e => (e.touches ? e.touches[0].clientY : e.clientY);
   const x = e => (e.touches ? e.touches[0].clientX : e.clientX);
   const start = e => {
-    if (closing || e.target.closest('input, textarea, select, .vslider, .sortable')) return;
+    if (closing || e.touches?.length > 1 || e.target.closest('input, textarea, select, .vslider, .sortable, .body3d, .pm-strip')) { drag = null; return; }
     drag = { x0: x(e), y0: y(e), dy: 0, active: false, samples: [] };
   };
   const move = e => {
     if (!drag) return;
+    // A second finger down makes it a pinch, not a swipe
+    if (e.touches?.length > 1) { if (drag.active) { dlg.classList.remove('dragging'); dlg.style.transform = ''; } drag = null; return; }
     const dx = x(e) - drag.x0, dy = y(e) - drag.y0;
     if (!drag.active) {
       if (Math.abs(dy) < 6 && Math.abs(dx) < 6) return;
