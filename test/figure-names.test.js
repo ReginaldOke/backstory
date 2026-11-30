@@ -18,7 +18,7 @@ test('common gym moves find their figure, however they are written', () => {
 
 test('bodyweight and calisthenics moves find their figure', () => {
   const cases = {
-    'Push-ups': 'push up', 'Press ups': 'push up', 'Diamond pushups': 'push up', 'Pike push-up': 'pike push up', 'HSPU': 'handstand',
+    'Push-ups': 'push up', 'Press ups': 'push up', 'Diamond pushups': 'push up', 'Pike push-up': 'pike push up', 'HSPU': 'handstand push up', 'Handstand hold': 'handstand', 'Dead hang': 'hang', 'Hollow hold': 'hollow hold', 'Pull-ups': 'pull up',
     'Dips': 'dip', 'Australian pull-ups': 'inverted row', 'Muscle-ups': 'muscle up', 'Toes to bar': 'hanging leg raise', 'L-sit': 'l sit',
     'Pistol squats': 'pistol squat', 'Walking lunges': 'lunge', 'Jumping jacks': 'jumping jack', 'Mountain climbers': 'mountain climber',
     'Burpees': 'burpee', 'Hollow body hold': 'hollow hold', 'V-ups': 'v up', 'Flutter kicks': 'flutter kick', 'Nordic curls': 'nordic curl',

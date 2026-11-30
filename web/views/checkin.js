@@ -1,7 +1,7 @@
 // Daily survey: a few quick steps, with a streak at the end.
 import { h, toast, iconButton, sheet, segmented } from '../lib/ui.js';
 import * as R from '../lib/repos.js';
-import { localDate, addDays, dayLabel, weekdayLetter } from '../lib/dates.js';
+import { localDate, addDays, dayLabel, weekdayLetter, parseDate } from '../lib/dates.js';
 import { VSlider, FactorTile, defaultAmount, PENCIL } from './controls.js';
 import { HEALTH_IMPORT } from '../lib/health.js';
 import { workoutTicks } from '../lib/health-days.js';
@@ -190,7 +190,7 @@ export function CheckinView(ctx) {
       }
       case 'move': {
         const ids = [...R.routines.all().map(r => r.linkedFactorId), ...R.factors.forCheckin([], { exercise: true }).map(f => f.id)];
-        return h('div', { class: 'stack' }, sameAsYesterday(ids), routinesSection(), factorGrid([], { exercise: true, label: 'Other exercise', same: false, lead: healthStrip('steps') }));
+        return h('div', { class: 'stack' }, sameAsYesterday(ids, exerciseDay(ids)), routinesSection(), factorGrid([], { exercise: true, label: 'Other exercise', same: false, lead: healthStrip('steps') }));
       }
       case 'stressors': return factorGrid(['trigger', 'unsure'], { role: 'trigger' });
       case 'helpers': return factorGrid(['helper'], { role: 'helper' });
@@ -253,12 +253,27 @@ export function CheckinView(ctx) {
           list.length ? null : h('span', { class: 'tile-hint' }, 'Gym, stretching, anything you repeat'))));
   }
 
-  /** Copies yesterday's amounts (and how hard) for these items, if yesterday had any of them. */
-  function sameAsYesterday(ids) {
+  /**
+   * Which day exercise is copied from: the same day last week when that's a weekly habit (something done
+   * on it was done on that weekday the week before, or the one before that, like a Wednesday pull day),
+   * or when yesterday was a rest day; otherwise yesterday.
+   */
+  function exerciseDay(ids) {
     const want = new Set(ids);
-    const yValues = [...R.checkins.factorValues(yesterday)].filter(([fid]) => want.has(fid));
+    const done = d => new Set([...R.checkins.factorValues(d).keys()].filter(fid => want.has(fid)));
+    const week = addDays(date, -7), then = done(week);
+    if (!then.size) return yesterday;
+    const habit = [-14, -21].some(n => [...done(addDays(date, n))].some(fid => then.has(fid)));
+    return habit || !done(yesterday).size ? week : yesterday;
+  }
+
+  /** Copies a day's amounts (and how hard) for these items, if it had any of them: yesterday, or last week's. */
+  function sameAsYesterday(ids, from = yesterday) {
+    const want = new Set(ids);
+    const yValues = [...R.checkins.factorValues(from)].filter(([fid]) => want.has(fid));
     if (!yValues.length) return null;
-    const yIntensity = R.checkins.intensities(yesterday);
+    const yIntensity = R.checkins.intensities(from);
+    const when = from === yesterday ? 'yesterday' : `last ${parseDate(from).toLocaleDateString(undefined, { weekday: 'long' })}`;
     return h('button', {
       type: 'button', class: 'chip glass same', onclick: () => {
         for (const [fid, v] of yValues) {
@@ -266,9 +281,9 @@ export function CheckinView(ctx) {
           if (yIntensity.has(fid)) draft.intensity.set(fid, yIntensity.get(fid));
         }
         render();
-        toast('Copied yesterday');
+        toast(`Copied ${when}`);
       },
-    }, '↺ Same as yesterday');
+    }, `↺ Same as ${when}`);
   }
 
   /** lead: anything that sits just under the label, above the tiles (the day's steps, for exercise). */

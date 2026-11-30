@@ -132,17 +132,17 @@ export const MORE_MOVES = [
   { names: ['dead bug', 'deadbug', 'dying bug'], accent: 'mid', hold: 800, travel: 1500, supine: true,
     pa: P(HOOK, { hip: [92, 124], armN: [-90, -90], armF: [-90, -90], legN: [-90, 180], legF: [-90, 180] }),
     pb: P(HOOK, { hip: [92, 124], armN: [-6, -4], armF: [-90, -90], legN: [-90, 180], legF: [-176, 182] }) },
-  { names: ['plank', 'front plank', 'forearm plank', 'elbow plank', 'plank hold', 'high plank', 'low plank'], accent: 'mid', hold: 1600, travel: 1600, plant: ['hN', 'hF', 'fN', 'fF'],
+  { names: ['plank', 'front plank', 'forearm plank', 'elbow plank', 'plank hold', 'high plank', 'low plank'], still: 'pb', accent: 'mid', hold: 1600, travel: 1600, plant: ['hN', 'hF', 'fN', 'fF'],
     pa: PLANK_DOWN, pb: PLANK_UP },
-  // Seen from the front: the lower forearm on the floor (pointing your way, so it looks short), the
-  // top arm reaching up and staying there, the top foot in front of the other; the hips lift until
-  // the body is one straight line
-  { names: ['side plank', 'side bridge', 'sideplank', 'copenhagen plank', 'side plank hold'], accent: 'hip', hold: 1600, travel: 1700, feet: false, view: 'front', plant: ['hF', 'fN', 'fF'],
-    pa: { hip: [94, 124], torso: -23, head: -30, bend: 0, armF: [90, 10, 18, 7], armN: [-88, -90], legN: [176, 174], legF: [181, 183] },
-    pb: { hip: [93, 116], torso: -12, head: -18, bend: 0, armF: [90, 10, 18, 7], armN: [-90, -90], legN: [164, 162], legF: [170, 172] } },
-  { names: ['side plank on knees', 'kneeling side plank', 'modified side plank', 'side plank from knees'], accent: 'hip', hold: 1600, travel: 1700, feet: false, view: 'front', plant: ['hF'],
-    pa: { hip: [94, 124], torso: -23, head: -30, bend: 0, armF: [90, 10, 18, 7], armN: [-88, -90], legN: [176, 150, 27, 9], legF: [178, 148, 27, 9] },
-    pb: { hip: [93, 114], torso: -14, head: -20, bend: 0, armF: [90, 10, 18, 7], armN: [-90, -90], legN: [160, 150, 27, 9], legF: [162, 148, 27, 9] } },
+  // Seen from the front, facing you: the lower forearm on the floor under the shoulder (pointing your
+  // way, so it looks short), the top foot in front of the other, and one straight line from the feet
+  // (or knees) through the hips to the head, the top arm reaching up. A hold, so it's drawn still
+  { names: ['side plank', 'side bridge', 'sideplank', 'copenhagen plank', 'side plank hold'], still: 'pb', accent: 'hip', hold: 1600, travel: 1700, feet: false, view: 'front', plant: ['hF', 'fN', 'fF'],
+    pa: { hip: [94, 117], torso: -11.5, head: -11.5, bend: 0, armF: [90, 10, 18, 7], armN: [164, 170], legN: [167, 167], legF: [169.5, 169.5] },
+    pb: { hip: [94, 117], torso: -11.5, head: -11.5, bend: 0, armF: [90, 10, 18, 7], armN: [270, 270], legN: [167, 167], legF: [169.5, 169.5] } },
+  { names: ['side plank on knees', 'kneeling side plank', 'modified side plank', 'side plank from knees'], still: 'pb', accent: 'hip', hold: 1600, travel: 1700, feet: false, view: 'front', plant: ['hF'],
+    pa: { hip: [94, 118.5], torso: -14, head: -14, bend: 0, armF: [90, 10, 18, 7], armN: [162, 168], legN: [166, 150, 27, 9], legF: [168, 148, 27, 9] },
+    pb: { hip: [94, 118.5], torso: -14, head: -14, bend: 0, armF: [90, 10, 18, 7], armN: [270, 270], legN: [166, 150, 27, 9], legF: [168, 148, 27, 9] } },
   { names: ['curl up', 'mcgill curl up', 'mcgill curl', 'modified curl up', 'partial crunch', 'crunch', 'sit up', 'situp', 'ab curl', 'partial curl up'], accent: 'mid', hold: 1000, travel: 1300, supine: true, plant: ['fN'],
     pa: P(HOOK, { legF: [180, 180], armN: [174, 178], armF: [174, 178] }), pb: P(HOOK, { legF: [180, 180], torso: -14, head: -20, armN: [170, 176], armF: [170, 176] }) },
   { names: ['knee to chest', 'single knee to chest', 'one knee to chest', 'knee hug', 'knee to chest stretch'], accent: 'hip', hold: 1500, travel: 1600, supine: true,
@@ -155,7 +155,7 @@ export const MORE_MOVES = [
     pa: P(HOOK, { bend: 5 }), pb: P(HOOK, { bend: -5, torso: -1 }) },
   { names: ['figure 4', 'figure four', 'piriformis', 'piriformis stretch', 'figure 4 stretch', 'supine pigeon', 'reclined pigeon', 'glute stretch'], accent: 'hip', hold: 1500, travel: 1700, supine: true,
     pa: P(HOOK, { legN: [-82, 168] }), pb: P(HOOK, { legF: [-72, 176], legN: [-42, 172], armN: [228, 280], armF: [228, 280] }), grip: { hN: ['hip', 'kF', 0.85], hF: ['hip', 'kF', 0.85] } },
-  { names: ['wall sit', 'wall squat', 'wall sits'], accent: 'hip', hold: 1800, travel: 1600, props: [[78, 30, 78, 129]], plant: ['fN', 'fF'],
+  { names: ['wall sit', 'wall squat', 'wall sits'], still: 'pb', accent: 'hip', hold: 1800, travel: 1600, props: [[78, 30, 78, 129]], plant: ['fN', 'fF'],
     // Feet out from the wall first, so sliding down ends with the thighs level and the shins upright, knees over ankles
     pa: { hip: [84, 82.3], torso: -90, head: -90, bend: 0, armN: [90, 90], armF: [90, 90], legN: [56, 64], legF: [56, 64] },
     pb: { hip: [84, 102], torso: -90, head: -90, bend: 0, armN: [80, 70], armF: [80, 70], legN: [0, 90], legF: [0, 90] } },

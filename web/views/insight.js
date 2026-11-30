@@ -118,18 +118,27 @@ function arcTo(svg, n, [i0, v0], [i1, v1], colour) {
   svg.append(g);
 }
 
-/** The days a pattern is about stay bright; the rest fades back, with a glow and a label on each of those days. */
+/**
+ * The days a pattern is about stay bright; the rest fades back, with a glow and a label on each of those
+ * days. Each bright day is its own day's width, days side by side join into one block, and the edges are
+ * softened, so the dark between them is a clean band.
+ */
 function spotlight(svg, n, { days, label }) {
-  const W = svg.viewBox.baseVal.width, x = plotX(svg, n), w = ((W - 8) / Math.max(1, n - 1)) * 1.9;
+  const W = svg.viewBox.baseVal.width, x = plotX(svg, n), step = (W - 8) / Math.max(1, n - 1);
   const id = `spot-${Math.random().toString(36).slice(2, 8)}`;
+  const runs = [];
+  for (const i of [...new Set(days)].sort((p, q) => p - q)) { const last = runs.at(-1); if (last && i === last[1] + 1) last[1] = i; else runs.push([i, i]); }
+  const box = ([a, b]) => { const l = Math.max(0, x(a) - step / 2), r = Math.min(W, x(b) + step / 2); return `x="${l}" width="${r - l}"`; };
   const g = document.createElementNS(NS, 'g');
   g.setAttribute('class', 'spot');
   g.innerHTML = `<defs>
-      <mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="196"><rect width="${W}" height="196" fill="#fff"/>${days.map(i => `<rect x="${x(i) - w / 2}" y="30" width="${w}" height="160" rx="${w / 2}" fill="#000"/>`).join('')}</mask>
+      <filter id="${id}-f" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="3"/></filter>
+      <mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="${W}" height="196"><rect width="${W}" height="196" fill="#fff"/><g filter="url(#${id}-f)">${runs.map(r => `<rect ${box(r)} y="20" height="180" fill="#000"/>`).join('')}</g></mask>
       <linearGradient id="${id}-g" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#f4908a" stop-opacity="0"/><stop offset=".5" stop-color="#f4908a" stop-opacity=".14"/><stop offset="1" stop-color="#f4908a" stop-opacity="0"/></linearGradient>
     </defs>
     <rect class="spot-veil" x="0" y="40" width="${W}" height="140" mask="url(#${id})"/>
-    ${days.map(i => `<rect x="${x(i) - w / 2}" y="40" width="${w}" height="140" rx="${w / 2}" fill="url(#${id}-g)"/><text class="spot-tag" x="${x(i)}" y="194" text-anchor="middle">${label}</text>`).join('')}`;
+    ${runs.map(r => `<rect ${box(r)} y="40" height="140" fill="url(#${id}-g)"/>`).join('')}
+    ${[...new Set(days)].map(i => `<text class="spot-tag" x="${x(i)}" y="194" text-anchor="middle">${label}</text>`).join('')}`;
   const hair = svg.querySelector('.hair');
   if (hair) hair.before(g); else svg.append(g);
 }

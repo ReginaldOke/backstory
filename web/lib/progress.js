@@ -55,3 +55,78 @@ export function progressRows(names, sessions) {
   // A move that's gone from the routine and never had anything to chart is left out: there's no line to show
   }).filter(r => current.has(key(r.name)) || r.values.some(v => v));
 }
+
+/** "Plank (2)" back to "Plank". */
+export const stripNumber = s => s.replace(/\s*\(\d+\)\s*$/, '');
+
+/**
+ * A move's lines named by their wording, numbered from the second time the same wording comes up:
+ * ["Plank", "Side plank", "Plank"] reads "Plank", "Side plank", "Plank (2)".
+ */
+export function numberLines(names) {
+  const seen = new Map();
+  return names.map(b => {
+    const k = b.trim().toLowerCase(), n = (seen.get(k) ?? 0) + 1;
+    seen.set(k, n);
+    return n > 1 ? `${b} (${n})` : b;
+  });
+}
+
+/**
+ * Reps, time (seconds) and weight in one logged line, each null when it isn't there. "3 × 8" is 24 reps,
+ * "3 × 20 s" is 60 s, "8" with "60 kg" is 8 reps at 60 kg. A plain tick has none.
+ */
+export function lineStats({ did = '', extra = '' } = {}) {
+  const out = { reps: null, secs: null, weight: null, unit: null };
+  const heavy = new RegExp(`${NUM}\\s*(kg|lbs?)\\b`, 'i');
+  const w = heavy.exec(`${did} ${extra}`);
+  if (w) { out.weight = n(w[1]); out.unit = w[2].toLowerCase().startsWith('lb') ? 'lb' : 'kg'; }
+  const d = did.replace(new RegExp(heavy.source, 'gi'), '').trim();
+  const times = /^(\d+)\s*[×x*]\s*/i.exec(d);
+  const k = times ? Number(times[1]) : 1;
+  const clock = /^(?:(\d+):)?(\d{1,2}):(\d{2})$/.exec(d);
+  const secs = new RegExp(`${NUM}\\s*(s|secs?|seconds?)\\b`, 'i').exec(d);
+  const mins = new RegExp(`${NUM}\\s*(m|mins?|minutes?)\\b`, 'i').exec(d);
+  if (clock) out.secs = (Number(clock[1] ?? 0) * 60 + Number(clock[2])) * 60 + Number(clock[3]);
+  else if (secs) out.secs = n(secs[1]) * k;
+  else if (mins) out.secs = n(mins[1]) * 60 * k;
+  else {
+    const sets = /(\d+)\s*[×x*]\s*(\d+)/i.exec(d);
+    const plain = new RegExp(NUM).exec(d);
+    if (sets) out.reps = Number(sets[1]) * Number(sets[2]);
+    else if (plain) out.reps = n(plain[1]);
+  }
+  return out;
+}
+
+/** Several lines as one: reps and time added up, the heaviest weight. */
+function totalOf(stats) {
+  const sum = k => (stats.some(x => x[k] != null) ? stats.reduce((t, x) => t + (x[k] ?? 0), 0) : null);
+  const heavy = stats.filter(x => x.weight != null);
+  const top = heavy.length ? heavy.reduce((a, b) => (b.weight > a.weight ? b : a)) : null;
+  return { reps: sum('reps'), secs: sum('secs'), weight: top?.weight ?? null, unit: top?.unit ?? null };
+}
+
+/**
+ * The progress chart's rows: one per move, as progressRows, each with every session's total (all its
+ * sets together) and its lines, matched across sessions by their numbered names ("Plank (2)"), so a set
+ * done some weeks and not others has a value only where it was done.
+ */
+export function progressGroups(names, sessions) {
+  const key = s => s.trim().toLowerCase();
+  return progressRows(names, sessions).map(row => {
+    const per = row.entries.map(e => {
+      if (!e) return null;
+      const sets = e.sets?.length > 1 ? e.sets : [e];
+      const named = numberLines(sets.map((x, i) => (i && x.label?.trim() ? stripNumber(x.label.trim()) : row.name)));
+      return sets.map((x, i) => ({ name: named[i], entry: x, stats: lineStats(x) }));
+    });
+    const order = [];
+    for (const ls of per) for (const l of ls ?? []) if (!order.some(o => key(o) === key(l.name))) order.push(l.name);
+    return {
+      name: row.name, entries: row.entries,
+      totals: per.map(ls => (ls ? totalOf(ls.map(l => l.stats)) : null)),
+      lines: order.map(name => ({ name, at: per.map(ls => ls?.find(l => key(l.name) === key(name)) ?? null) })),
+    };
+  });
+}

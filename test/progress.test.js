@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { moveValue, moveText, progressRows } from '../web/lib/progress.js';
+import { moveValue, moveText, progressRows, numberLines, stripNumber, lineStats, progressGroups } from '../web/lib/progress.js';
 
 test('the number charted for a move: weight, then time, then reps', () => {
   assert.deepEqual(moveValue({ did: '3 × 8', extra: '75 kg' }), { value: 75, unit: 'kg' });
@@ -43,4 +43,31 @@ test('a move done in sets reads set by set, and charts the heaviest weight or al
   assert.equal(moveText(weighted), '8 · 60 kg, 6 · 65 kg');
   assert.deepEqual(moveValue(weighted), { value: 65, unit: 'kg' });
   assert.deepEqual(moveValue({ did: '10, 10, 8', sets: [{ did: '10' }, { did: '10' }, { did: '8' }] }), { value: 28, unit: 'reps' });
+});
+
+test('a move’s lines are numbered by their wording, not their place', () => {
+  assert.deepEqual(numberLines(['Plank', 'Side plank', 'Plank', 'Side plank', 'Plank']), ['Plank', 'Side plank', 'Plank (2)', 'Side plank (2)', 'Plank (3)']);
+  assert.equal(stripNumber('Plank (2)'), 'Plank');
+});
+
+test('reps, time and weight are read apart', () => {
+  assert.deepEqual(lineStats({ did: '3 × 8', extra: '60 kg' }), { reps: 24, secs: null, weight: 60, unit: 'kg' });
+  assert.deepEqual(lineStats({ did: '0:45' }), { reps: null, secs: 45, weight: null, unit: null });
+  assert.deepEqual(lineStats({ did: '3 × 20 s each side' }), { reps: null, secs: 60, weight: null, unit: null });
+  assert.deepEqual(lineStats({ did: '20 kg' }), { reps: null, secs: null, weight: 20, unit: 'kg' });
+  assert.deepEqual(lineStats({ did: '✓' }), { reps: null, secs: null, weight: null, unit: null });
+});
+
+test('groups add up their sets, and lines only have values where they were done', () => {
+  const sessions = [
+    { date: '2026-11-01', log: [{ name: 'Push-ups', did: '10, 8', sets: [{ did: '10' }, { did: '8' }] }] },
+    { date: '2026-11-08', log: [{ name: 'Push-ups', did: '12' }] },
+    { date: '2026-11-15', log: [{ name: 'Push-ups', did: '12, 10, 6', sets: [{ did: '12', extra: '5 kg' }, { did: '10', label: 'Wide push-ups' }, { did: '6' }] }] },
+  ];
+  const [g] = progressGroups(['Push-ups'], sessions);
+  assert.deepEqual(g.totals.map(t => t.reps), [18, 12, 28]);
+  assert.deepEqual(g.totals.map(t => t.weight), [null, null, 5]);
+  assert.deepEqual(g.lines.map(l => l.name), ['Push-ups', 'Push-ups (2)', 'Wide push-ups']);
+  assert.deepEqual(g.lines[1].at.map(x => x?.stats.reps ?? null), [8, null, 6]);
+  assert.deepEqual(g.lines[2].at.map(x => x?.stats.reps ?? null), [null, null, 10]);
 });

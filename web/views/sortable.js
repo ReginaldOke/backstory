@@ -7,6 +7,41 @@ const SLOP = 8;
 const GLIDE = { duration: 320, easing: 'cubic-bezier(.2, .9, .25, 1)' };
 
 /**
+ * Moves el (before ref) and glides every other item from where it is on screen to its new place. Where it
+ * is includes any glide still under way, which is cancelled and picked up from there, so items never jump.
+ */
+function glide(parent, items, el, ref) {
+  const others = items.filter(x => x !== el);
+  const before = new Map(others.map(x => [x, x.getBoundingClientRect()]));
+  for (const x of others) x.getAnimations().forEach(a => { if (a.id === 'glide') a.cancel(); });
+  parent.insertBefore(el, ref);
+  for (const x of others) {
+    const a = before.get(x), b = x.getBoundingClientRect();
+    const dx = a.left - b.left, dy = a.top - b.top;
+    if (Math.abs(dx) > 0.5 || Math.abs(dy) > 0.5) x.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], { ...GLIDE, id: 'glide' });
+  }
+}
+
+/**
+ * Where an item sits on screen once any glide under way has finished: its box, less the shift the glide
+ * has it at right now. (Other items only ever slide, so the shift is all there is to take off.)
+ */
+function layoutBox(el) {
+  const r = el.getBoundingClientRect(), t = getComputedStyle(el).transform;
+  const m = t && t !== 'none' ? new DOMMatrixReadOnly(t) : null;
+  const dx = m?.m41 ?? 0, dy = m?.m42 ?? 0;
+  return { left: r.left - dx, top: r.top - dy, right: r.right - dx, bottom: r.bottom - dy, width: r.width, height: r.height };
+}
+/** The slot the carried item is following the finger from: its box with its own transform taken off. */
+function slotOf(el) {
+  const keep = el.style.transform;
+  el.style.transform = 'none';
+  const r = el.getBoundingClientRect();
+  el.style.transform = keep;
+  return r;
+}
+
+/**
  * grid: container whose element children with [data-id] are the sortable items.
  * onEditChange(editing), onReorder(ids in the new order).
  */
@@ -22,19 +57,11 @@ export function makeSortable(grid, { onEditChange = () => {}, onReorder = () => 
   }
 
   /** Moves `el` to sit before `ref` (or at the end), animating every other card from where it was. */
-  function moveWithGlide(el, ref) {
-    const others = items().filter(x => x !== el);
-    const before = new Map(others.map(x => [x, x.getBoundingClientRect()]));
-    grid.insertBefore(el, ref);
-    for (const x of others) {
-      const a = before.get(x), b = x.getBoundingClientRect();
-      const dx = a.left - b.left, dy = a.top - b.top;
-      if (dx || dy) x.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }], GLIDE);
-    }
-  }
+  const moveWithGlide = (el, ref) => glide(grid, items(), el, ref);
 
   function startDrag(el, e) {
-    const r = el.getBoundingClientRect();
+    el.getAnimations().forEach(a => a.cancel());
+    const r = slotOf(el);
     drag = { el, offX: e.clientX - r.left, offY: e.clientY - r.top, startOrder: items().map(x => x.dataset.id) };
     el.classList.add('lifted');
     vibrate(10);
@@ -44,16 +71,16 @@ export function makeSortable(grid, { onEditChange = () => {}, onReorder = () => 
   // The lifted card is positioned relative to its own slot, which moves as the order changes
   function follow(e) {
     const { el, offX, offY } = drag;
-    el.style.transform = 'none';
-    const slot = el.getBoundingClientRect();
+    const slot = slotOf(el);
     el.style.transform = `translate(${e.clientX - offX - slot.left}px, ${e.clientY - offY - slot.top}px) scale(1.06)`;
   }
 
+  // Which card the finger is over goes by where the cards sit, not where they are mid-glide
   function overTarget(e) {
     const { el } = drag;
     for (const x of items()) {
       if (x === el) continue;
-      const r = x.getBoundingClientRect();
+      const r = layoutBox(x);
       if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) continue;
       const list = items();
       // Dropping onto a later card goes after it, onto an earlier card before it
@@ -118,6 +145,8 @@ export function makeSortable(grid, { onEditChange = () => {}, onReorder = () => 
   // Stop the page scrolling under a drag (iOS needs a non-passive touchmove listener for this)
   grid.addEventListener('touchmove', e => { if (drag) e.preventDefault(); }, { passive: false });
   grid.addEventListener('contextmenu', e => { if (e.target.closest('[data-id]')) e.preventDefault(); });
+  // A card that's a link mustn't be dragged off as a link
+  grid.addEventListener('dragstart', e => e.preventDefault());
 
   // While editing, taps don't toggle cards; the click that ends a hold never does
   grid.addEventListener('click', e => {
@@ -139,33 +168,29 @@ export function makeSortable(grid, { onEditChange = () => {}, onReorder = () => 
  * Vertical drag-to-reorder list; the other rows glide out of the way. Rows are children with .drag-row.
  * By default a row is dragged by its .grip (routine moves). hold: press anywhere on a row and hold to
  * lift it instead (Today's sections), so ordinary taps and scrolling still work. Near the top or bottom
- * of the screen the page scrolls along. skip: what a hold can't start on. onReorder(rows in their new order) runs on drop if anything moved.
+ * of the screen the page scrolls along. skip: what a hold can't start on. scale: how big a lifted row
+ * is drawn. onReorder(rows in their new order) runs on drop if anything moved.
  */
-export function dragHandles(list, { onReorder = () => {}, hold = false, skip = 'input, textarea, .vslider, .grip', onLift = () => {}, onDrop = () => {}, onHold = null }) {
+export function dragHandles(list, { onReorder = () => {}, hold = false, skip = 'input, textarea, .vslider, .grip', onLift = () => {}, onDrop = () => {}, onHold = null, scale = hold ? 0.97 : 1.02 }) {
   let drag = null, press = null, swallowUntil = 0, raf = 0;
   const rows = () => [...list.children].filter(el => el.classList.contains('drag-row'));
 
   function glideTo(el, ref) {
-    const others = rows().filter(x => x !== el);
-    const before = new Map(others.map(x => [x, x.getBoundingClientRect().top]));
-    list.insertBefore(el, ref);
-    for (const x of others) {
-      const dy = before.get(x) - x.getBoundingClientRect().top;
-      if (dy) x.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }], GLIDE);
-    }
+    glide(list, rows(), el, ref);
     vibrate(4);
   }
 
+  // The lifted row follows the finger from its slot in the layout; it swaps once the finger passes the
+  // middle of a neighbour, judged by where the neighbour sits rather than where it is mid-glide, so a
+  // swap never flips straight back
   function follow() {
     const { el, offY, y } = drag;
-    el.style.transform = 'none';
-    const slot = el.getBoundingClientRect().top;
-    el.style.transform = `translateY(${y - offY - slot}px) scale(${hold ? 0.97 : 1.02})`;
-    // Swap once the finger passes the middle of a neighbour
+    el.style.transform = `translateY(${y - offY - slotOf(el).top}px) scale(${scale})`;
     const list_ = rows(), i = list_.indexOf(el);
     const prev = list_[i - 1], next = list_[i + 1];
-    if (next && y > next.getBoundingClientRect().top + next.offsetHeight / 2) glideTo(el, next.nextElementSibling);
-    else if (prev && y < prev.getBoundingClientRect().top + prev.offsetHeight / 2) glideTo(el, prev);
+    const mid = x => { const b = layoutBox(x); return b.top + b.height / 2; };
+    if (next && y > mid(next)) { glideTo(el, next.nextElementSibling); follow(); }
+    else if (prev && y < mid(prev)) { glideTo(el, prev); follow(); }
   }
 
   // Scroll the page while the finger rests near an edge
@@ -179,7 +204,8 @@ export function dragHandles(list, { onReorder = () => {}, hold = false, skip = '
 
   function lift(el, e, target) {
     try { target.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
-    drag = { el, offY: e.clientY - el.getBoundingClientRect().top, y: e.clientY, y0: e.clientY, start: rows() };
+    el.getAnimations().forEach(a => a.cancel());
+    drag = { el, offY: e.clientY - slotOf(el).top, y: e.clientY, y0: e.clientY, start: rows() };
     el.classList.add('lifted');
     list.classList.add('dragging');
     vibrate(hold ? 12 : 8);
@@ -201,15 +227,20 @@ export function dragHandles(list, { onReorder = () => {}, hold = false, skip = '
     const el = e.target.closest('.drag-row');
     if (!el || !list.contains(el) || e.target.closest(skip)) return;
     e.dragClaimed = true;
-    press = { el, x: e.clientX, y: e.clientY, target: e.target };
+    press = { el, x: e.clientX, y: e.clientY, target: e.target, mouse: e.pointerType === 'mouse' };
     press.timer = setTimeout(() => { if (press) { lift(press.el, press.last ?? e, list); press = null; } }, HOLD_MS);
   });
   list.addEventListener('pointermove', e => {
     if (drag) { e.preventDefault(); drag.y = e.clientY; follow(); return; }
     if (!press) return;
     press.last = e;
-    // Moving before the hold completes is a scroll or a swipe, not a drag
-    if (Math.hypot(e.clientX - press.x, e.clientY - press.y) > SLOP) { clearTimeout(press.timer); press = null; }
+    const dx = e.clientX - press.x, dy = e.clientY - press.y;
+    if (Math.hypot(dx, dy) <= SLOP) return;
+    clearTimeout(press.timer);
+    // With a mouse there's no scrolling to tell apart, so pressing and pulling up or down lifts it straight
+    // away; with a finger, moving before the hold completes is a scroll or a swipe, not a drag
+    if (press.mouse && Math.abs(dy) > Math.abs(dx)) { const { el } = press; press = null; lift(el, e, list); drag.offY -= dy; follow(); return; }
+    press = null;
   });
   const drop = () => {
     if (press) { clearTimeout(press.timer); press = null; }
@@ -220,11 +251,11 @@ export function dragHandles(list, { onReorder = () => {}, hold = false, skip = '
     drag = null;
     const from = el.style.transform;
     el.style.transform = '';
-    el.classList.remove('lifted');
     list.classList.remove('dragging');
-    el.animate([{ transform: from }, { transform: 'none' }], GLIDE);
+    // It keeps its lifted look (and stays above the others) until it has settled into place
+    el.animate([{ transform: from }, { transform: 'none' }], GLIDE).finished.then(() => { if (drag?.el !== el) el.classList.remove('lifted'); });
     const now = rows();
-    if (now.some((r, i) => r !== start[i])) onReorder(now);
+    if (now.some((r, i) => r !== start[i])) { onReorder(now); vibrate(6); }
     // Held and let go without moving: the row's options, like a long press on iPhone
     else if (onHold && Math.abs(y - y0) <= SLOP) onHold(el);
     onDrop();
@@ -235,4 +266,6 @@ export function dragHandles(list, { onReorder = () => {}, hold = false, skip = '
   // The release of a hold isn't a tap on whatever was under the finger; nor is the long-press menu
   list.addEventListener('click', e => { if (performance.now() < swallowUntil) { e.stopPropagation(); e.preventDefault(); } }, true);
   if (hold) list.addEventListener('contextmenu', e => { if (e.target.closest('.drag-row')) e.preventDefault(); });
+  // A row that's a link (a routine card) mustn't be dragged off as a link
+  list.addEventListener('dragstart', e => e.preventDefault());
 }

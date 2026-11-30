@@ -196,7 +196,7 @@ export const LIBRARY_MOVES = [
     pa: { hip: [96, 120], torso: -58, head: -60, bend: 0, armN: [10, -10], armF: [10, -10], legN: [-22, 40], legF: [-22, 40] },
     pb: { hip: [96, 120], torso: -58, head: -56, bend: 0, armN: [60, 30], armF: [60, 30], legN: [-22, 40], legF: [-22, 40] } },
   // On low parallettes, so the straight arms hold the hips and legs clear of the floor
-  { names: ['l sit', 'lsit', 'l sit hold', 'v sit'], accent: 'mid', hold: 1400, props: [[92, 116, 110, 116], [101, 116, 101, 129]],
+  { names: ['l sit', 'lsit', 'l sit hold', 'v sit'], still: 'pb', accent: 'mid', hold: 1400, props: [[92, 116, 110, 116], [101, 116, 101, 129]],
     pa: on({ hip: [98, 118], torso: -84, head: -84, bend: 0, armN: [92, 92], armF: [92, 92], legN: [2, 2], legF: [2, 2] }, ['hN'], 116),
     pb: on({ hip: [98, 114], torso: -82, head: -82, bend: 0, armN: [94, 94], armF: [94, 94], legN: [-4, -4], legF: [-4, -4] }, ['hN'], 116) },
   { names: ['dragon flag', 'dragon flags'], supine: true, accent: 'mid', hold: 700, props: BENCH,

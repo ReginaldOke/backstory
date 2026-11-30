@@ -410,7 +410,7 @@ function trendCard(today) {
   });
 
   return h('section', { class: 'card glass trend-card' },
-    h('div', { class: 'row between' }, h('h2', {}, 'Trends'),
+    h('div', { class: 'row between trend-head' }, h('h2', {}, 'Trends'),
       h('div', { class: 'row tight' },
         viewToggle(),
         rangeControl(ranges))),

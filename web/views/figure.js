@@ -40,6 +40,8 @@ const lerp = (a, b, t) => Object.fromEntries(Object.keys(a).map(k => [k, [a[k][0
 /** The joints of a move at k (0 = first pose, 1 = second), with planted hands and feet kept in place. */
 export function poseAt(move, k, breath = 0) {
   if (move.seq) return flowAt(move, k);
+  // A static hold is only ever its held pose
+  if (move.still) k = move.still === 'pa' ? 0 : 1;
   if (!move.pa) return move.via ? (k < 0.5 ? lerp(move.a, move.via, k * 2) : lerp(move.via, move.b, k * 2 - 1)) : lerp(move.a, move.b, k);
   // Through an optional middle pose (pm), so a foot or hand can keep its place on the way
   let p = move.pm ? (k < 0.5 ? lerpPose(move.pa, move.pm, k * 2) : lerpPose(move.pm, move.pb, k * 2 - 1)) : lerpPose(move.pa, move.pb, k);
@@ -86,7 +88,24 @@ function flowAt(move, k) {
   return body(p);
 }
 
-export const ALL_MOVES = [...MORE_MOVES, OPEN_BOOK, ...LIBRARY_MOVES, ...FLOWS];
+/**
+ * Static holds that share a figure with a move that isn't one (a dead hang with the pull-up): the hold's
+ * names get an entry of their own, drawn still in the pose that's held ('pa' or 'pb').
+ */
+function holdsFrom(moves, from, names, pose) {
+  const move = moves.find(m => m.names.includes(from));
+  move.names = move.names.filter(n => !names.includes(n));
+  return { ...move, names, still: pose };
+}
+const MOVES = [...MORE_MOVES, OPEN_BOOK, ...LIBRARY_MOVES];
+export const ALL_MOVES = [...MOVES, ...FLOWS,
+  holdsFrom(MOVES, 'pull up', ['hang', 'dead hang'], 'pa'),
+  holdsFrom(MOVES, 'superman', ['superman hold'], 'pb'),
+  holdsFrom(MOVES, 'bear crawl', ['bear plank', 'bear hold', 'quadruped hover', 'bear'], 'pb'),
+  holdsFrom(MOVES, 'squat', ['squat hold'], 'pb'),
+  holdsFrom(MOVES, 'hollow rock', ['hollow hold', 'hollow body hold', 'hollow body', 'hollow'], 'pb'),
+  holdsFrom(MOVES, 'handstand push up', ['handstand', 'handstand hold', 'wall handstand'], 'pa'),
+];
 /** Where k runs to for a move: the last key of a flow, else 1. */
 const kEnd = move => (move.seq ? move.seq.length - 1 : 1);
 
@@ -157,6 +176,10 @@ export function mascot(move, { small = false, viewBox = '0 0 200 140' } = {}) {
   face.append(eye, mouth);
   // Seen from behind there's no face, just the headband round the back of the head
   if (move.view === 'back') for (const el of [eye, mouth, face.querySelector('.fig-blush')]) el.style.display = 'none';
+  // A move seen from the front faces you: both eyes, the smile in the middle, upright on the neck (so
+  // lying on one side, as in a side plank, the face is turned the same way as the body)
+  const facing = !!move.names && move.view === 'front' && !move.supine;
+  if (facing) face.querySelector('.fig-blush').style.display = 'none';
   const glow = s('circle', { class: 'fig-glow', r: 15 });
   const svg = s('svg', { viewBox, class: `move-figure${small ? ' small' : ''}${move.view === 'back' ? ' from-back' : ''}`, 'aria-hidden': 'true' },
     s('defs', {},
@@ -181,7 +204,7 @@ export function mascot(move, { small = false, viewBox = '0 0 200 140' } = {}) {
   const along = (a, b, f) => [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
   // The face looks the way the body faces: forward when upright, up when lying face up. The face is drawn
   // side-on with x toward the front and y toward the chin, then turned (and flipped, lying face up) to fit.
-  const faceAngle = p => Math.atan2(p.head[1] - p.sh[1], p.head[0] - p.sh[0]) + (move.supine ? -1 : 1) * Math.PI / 2 * (move.view === 'front' ? 0.4 : 1);
+  const faceAngle = p => Math.atan2(p.head[1] - p.sh[1], p.head[0] - p.sh[0]) + (move.supine ? -1 : 1) * Math.PI / 2 * (move.view === 'front' && !facing ? 0.4 : 1);
   const onFace = (p, x, y) => {
     const a = faceAngle(p), f = move.supine ? -1 : 1;
     return [p.head[0] + Math.cos(a) * x - Math.sin(a) * y * f, p.head[1] + Math.sin(a) * x + Math.cos(a) * y * f];
@@ -211,8 +234,9 @@ export function mascot(move, { small = false, viewBox = '0 0 200 140' } = {}) {
     // The neck runs from the shoulders right into the head, so the two never part
     line(neck, p.sh, toward(p.head, p.sh, HEAD_R * 0.6));
     face.setAttribute('transform', `translate(${pt(p.head)}) rotate(${(faceAngle(p) * 180 / Math.PI).toFixed(1)})${move.supine ? ' scale(1,-1)' : ''}`);
-    eye.setAttribute('d', `M3.8 -0.6 Q5.8 ${(-0.6 - 1.6 * blink).toFixed(2)} 7.8 -0.6`);
-    mouth.setAttribute('d', `M6 5 Q8.2 ${(6.8 - strength * 0.8).toFixed(2)} 10.2 4.6`);
+    const lid = (-0.6 - 1.6 * blink).toFixed(2);
+    eye.setAttribute('d', facing ? `M-5.4 -0.6 Q-3.4 ${lid} -1.4 -0.6 M1.4 -0.6 Q3.4 ${lid} 5.4 -0.6` : `M3.8 -0.6 Q5.8 ${lid} 7.8 -0.6`);
+    mouth.setAttribute('d', facing ? `M-2.6 4.4 Q0 ${(6.6 - strength * 0.8).toFixed(2)} 2.6 4.4` : `M6 5 Q8.2 ${(6.8 - strength * 0.8).toFixed(2)} 10.2 4.6`);
     flap(p, t, settle);
     glow.setAttribute('cx', p[move.accent][0].toFixed(1));
     glow.setAttribute('cy', p[move.accent][1].toFixed(1));
@@ -258,6 +282,21 @@ export function MoveFigure(name, { small = false, at = null } = {}) {
       requestAnimationFrame(frame);
     };
     draw(poseAt(move, 0), 0);
+    requestAnimationFrame(frame);
+    return svg;
+  }
+
+  // A static hold keeps still, just breathing slowly; the effort shows in the face, the smile tightening
+  // and easing, and in the glow on the muscle that's working
+  if (move.still) {
+    const t0 = performance.now();
+    const frame = now => {
+      if (!svg.isConnected && now - t0 > 500) return;
+      const t = now - t0, b = (t + seed * 700) % 4600;
+      draw(poseAt(move, 1, Math.sin(t / 900) * 0.7), 0.6 + 0.4 * Math.sin(t / 1700), b < 140 ? Math.abs(b - 70) / 70 : 1, t, false);
+      requestAnimationFrame(frame);
+    };
+    draw(poseAt(move, 1), 0.6);
     requestAnimationFrame(frame);
     return svg;
   }

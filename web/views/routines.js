@@ -1,8 +1,8 @@
 // Routines: your list, one page per routine (edit it and log a day's session in the same place),
 // and a one-move-at-a-time player that shares the session in progress.
 import { h, s as svg, toast, iconButton, confirmSheet, sheet, vibrate } from '../lib/ui.js';
-import { progressRows, moveText } from '../lib/progress.js';
-import { smoothPath } from './chart.js';
+import { progressGroups, moveText, numberLines, stripNumber } from '../lib/progress.js';
+import { smoothPath, COOL } from './chart.js';
 import * as R from '../lib/repos.js';
 import { localDate, dayLabel, parseDate, daysBetween } from '../lib/dates.js';
 import { bumpLastNumber, parseReminder, formatReminder } from '../lib/labels.js';
@@ -367,6 +367,15 @@ function logOf(it) {
   return { ...one, did: sets.map(x => x.did || '✓').join(', '), sets: sets.map(x => ({ did: x.did || '✓', ...(x.extra ? { extra: x.extra } : {}), ...(x.label ? { label: x.label } : {}) })) };
 }
 
+/**
+ * Lines that have just been filled in somewhere else (a time taken in the player, a recording dropped onto
+ * a move), with how long to wait before showing them arrive: the routine page pops them into place.
+ */
+const arriving = new WeakMap();
+// Coming back from the player, the page slides in first
+const ARRIVE_MS = 320;
+const key = v => v.trim().toLowerCase();
+
 /** Whether a move's time came from a timer, so it's listed under the routine page's stopwatch. */
 const isTimedEntry = (s, it) => s.timedMoves?.has(it.name.trim());
 
@@ -401,12 +410,19 @@ function saveRecordings(s, moved = null) {
 function keepTime(s, name, did) {
   const it = s.items.find(x => x.name.trim().toLowerCase() === name.trim().toLowerCase());
   name = it ? it.name.trim() : name.trim();
-  if (it) { it.did = did; it.done = true; (s.timedMoves ??= new Set()).add(name); }
-  else s.timed = [...(s.timed ?? []).filter(t => t.name !== name), { id: R.uuid(), name, did }];
+  if (it) {
+    // Timed again: the earlier time stays, and this one gets a line of its own ("Plank (2)")
+    const again = s.timedMoves?.has(name) && it.did?.trim();
+    const line = again ? { did, extra: '', timed: true } : it;
+    if (again) (it.rows ??= []).push(line); else it.did = did;
+    arriving.set(line, ARRIVE_MS);
+    it.done = true;
+    (s.timedMoves ??= new Set()).add(name);
+  } else s.timed = [...(s.timed ?? []).filter(t => t.name !== name), { id: R.uuid(), name, did }];
   s.touched = true;
   if (!s.id) return; // a routine not saved yet keeps the time with the session until it is
   const before = R.routines.sessionOn(s.id, s.date)?.log ?? [];
-  const log = [...before.filter(x => x.name !== name), { name, did, timed: true }];
+  const log = [...before.filter(x => x.name !== name), it ? { name, ...logOf(it), timed: true } : { name, did, timed: true }];
   const live = checkinDraft(s.date);
   R.routines.logSession(s.id, s.date, s.measure === 'count' ? { log, times: s.times } : { log, intensity: s.intensity }, { writeLog: !live });
 }
@@ -426,7 +442,7 @@ const CLOCK = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" strok
  * Swipe a row left to delete it. The clock lives in the session, so it keeps running while you switch
  * variations or open the player.
  */
-function stopwatch(s, ctx, { moveAt, onDrop }) {
+function stopwatch(s, ctx, { targetAt, hint, onDrop }) {
   s.clock ??= { start: null, held: 0 };
   const c = s.clock;
   const el = h('div', { class: 'stopwatch' });
@@ -462,23 +478,18 @@ function stopwatch(s, ctx, { moveAt, onDrop }) {
 
   /** One recording: its name and its time, both editable, like a move's row */
   function recording(t, fresh) {
-    const name = h('input', {
+    const name = tapEdit(h('input', {
       type: 'text', class: 'log-name', value: t.name, placeholder: 'What was it?', maxlength: 40, 'aria-label': 'What you timed', enterkeyhint: 'done',
       oninput: e => { t.name = e.target.value; }, onchange: () => saveRecordings(s),
       onkeydown: e => { if (e.key === 'Enter') e.target.blur(); },
-    });
-    const time = h('input', {
+    }));
+    const time = tapEdit(h('input', {
       type: 'text', class: 'did-input', value: t.did, inputmode: 'text', enterkeyhint: 'done', 'aria-label': `Time for ${t.name || 'this'}`,
       oninput: e => { t.did = e.target.value; fitWidth(time); }, onchange: () => saveRecordings(s),
       onkeydown: e => { if (e.key === 'Enter') e.target.blur(); },
-    });
+    }));
     requestAnimationFrame(() => fitWidth(time));
-    // Touching a box doesn't open the keyboard straight away, so a hold can still pick the row up
-    for (const box of [name, time]) {
-      box.addEventListener('pointerdown', e => { if (document.activeElement !== box) e.preventDefault(); });
-      box.addEventListener('click', () => { if (performance.now() > swallowUntil && document.activeElement !== box) box.focus(); });
-    }
-    const inner = h('div', { class: 'log-inner' }, h('div', { class: 'log-line' }, name, time));
+    const inner = editOnTap(h('div', { class: 'log-inner' }, h('div', { class: 'log-line' }, name, time)), () => performance.now() < swallowUntil);
     const row = h('div', { class: `log-row sw-row${fresh ? ' fresh' : ''}` },
       h('button', { type: 'button', class: 'log-del', 'aria-label': `Delete ${t.name || 'this time'}`, onclick: () => remove() }, 'Delete'), inner);
     function remove() {
@@ -491,7 +502,7 @@ function stopwatch(s, ctx, { moveAt, onDrop }) {
     let swallowUntil = 0;
     gestures(row, inner, {
       onDelete: remove,
-      drag: { moveAt, onDrop: target => { s.timed = s.timed.filter(x => x !== t); onDrop(t, target); paint(); }, label: () => t.name || t.did },
+      drag: { targetAt, hint, onDrop: target => { s.timed = s.timed.filter(x => x !== t); paint(); return onDrop(t, target); } },
       swallow: ms => { swallowUntil = performance.now() + ms; },
     });
     return row;
@@ -504,17 +515,21 @@ function stopwatch(s, ctx, { moveAt, onDrop }) {
 const CHART = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l5-5 4 3 8-8"/><path d="M15 7h5v5"/></svg>';
 
 /**
- * How each move has gone over the last dozen sessions, in the routine's order, one line per move like
- * the routine itself: its name, a small glowing line like Home's chart, and what you did on the chosen
- * day in a column of fixed width, so nothing shifts as the day changes. Touch or drag along any line to
- * choose a day; every row follows. Starts on the latest session.
+ * How each move has gone over the last dozen sessions, in the routine's order: its name and how much it's
+ * changed since the first of them, a small glowing line like Home's chart, and what was done on the chosen
+ * day in a column of fixed width, so nothing shifts as the day changes. A move done in sets is drawn as
+ * all of them together (reps and time added up, the heaviest weight); tap it to open a line for each set
+ * ("Plank", "Plank (2)"). Reps or time are teal, weight is blue, in the line, the day's number and the change alike. A set done only some
+ * weeks has points just where it was done, joined by a dotted line across the weeks it wasn't. Touch or
+ * drag along any line to choose a day; every row follows. Starts on the latest session.
  */
 function progressView(session, past) {
   const shown = past.slice(-12);
-  const rows = progressRows(session.items.map(it => it.name), shown);
+  const groups = progressGroups(session.items.map(it => it.name), shown);
   const W = 120, H = 34, pad = 4, n = shown.length;
   const x = i => pad + (n === 1 ? (W - 2 * pad) / 2 : (i * (W - 2 * pad)) / (n - 1));
   let sel = n - 1;
+  const open = new Set();
   const el = h('div', { class: 'prog' });
 
   // Every line sits in the same column, so any one is the ruler (they're redrawn as you drag)
@@ -527,20 +542,85 @@ function progressView(session, past) {
     if (i !== sel) { sel = i; vibrate(3); paint(); }
   };
 
-  function line(row) {
-    const pts = row.values.map((v, i) => (v ? { i, v: v.value } : null)).filter(Boolean);
-    if (pts.length < 2) return h('div', { class: 'prog-chart empty' });
+  // What a row draws: reps (else time) as its main line, and weight beside it when there is one
+  const series = stats => {
+    const pick = k => stats.map(t => t?.[k] ?? null);
+    const main = stats.some(t => t?.reps != null) ? 'reps' : stats.some(t => t?.secs != null) ? 'secs' : null;
+    return { main, values: main ? pick(main) : null, weight: stats.some(t => t?.weight != null) ? pick('weight') : null, unit: stats.find(t => t?.unit)?.unit ?? 'kg' };
+  };
+  const num = v => (Number.isInteger(v) ? String(v) : v.toFixed(1));
+  const amount = (k, v, unit) => (k === 'secs' ? fmtClock(v * 1000) : k === 'reps' ? `${num(v)} reps` : `${num(v)} ${unit}`);
+
+  // Drawn like Home's chart: each line glows, over a fill that fades to nothing at the bottom
+  const PAL = { main: COOL[0], weight: COOL[1] };
+  // Each chart's glow and fills are named apart from any other on the page
+  const prefix = Math.random().toString(36).slice(2, 7);
+  let chartId = 0;
+  const defsFor = id => svg('defs', {},
+    svg('filter', { id: `pg-${id}`, filterUnits: 'userSpaceOnUse', x: -4, y: -4, width: W + 8, height: H + 8 },
+      svg('feGaussianBlur', { stdDeviation: 1.6, result: 'b' }), svg('feMerge', {}, svg('feMergeNode', { in: 'b' }), svg('feMergeNode', { in: 'SourceGraphic' }))),
+    Object.entries(PAL).map(([k, [top, low]]) => svg('linearGradient', { id: `pf-${k}-${id}`, x1: 0, y1: 0, x2: 0, y2: 1 },
+      svg('stop', { offset: '0%', 'stop-color': top, 'stop-opacity': 0.5 }),
+      svg('stop', { offset: '60%', 'stop-color': low, 'stop-opacity': 0.16 }),
+      svg('stop', { offset: '100%', 'stop-color': low, 'stop-opacity': 0 }))));
+
+  /**
+   * One series: a glowing curve through sessions in a row, a dotted line across sessions it skipped, and
+   * a point only where a session stands alone (with no curve to show it). Returns [fills, lines].
+   */
+  function trace(values, kind, id) {
+    const pts = values.map((v, i) => (v == null ? null : { i, v })).filter(Boolean);
+    if (!pts.length) return [[], []];
     const lo = Math.min(...pts.map(p => p.v)), hi = Math.max(...pts.map(p => p.v));
     const y = v => (hi === lo ? H / 2 : H - pad - ((v - lo) / (hi - lo)) * (H - 2 * pad));
-    const xy = pts.map(p => ({ x: x(p.i), y: y(p.v) }));
-    const d = smoothPath(xy, pad, H - pad);
-    const here = pts.find(p => p.i === sel);
-    const chart = svg('svg', { class: 'prog-chart', viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' },
-      svg('path', { class: 'prog-area', d: `${d} L${xy.at(-1).x},${H} L${xy[0].x},${H} Z` }),
+    const xy = pts.map(p => ({ x: x(p.i), y: y(p.v), i: p.i }));
+    const runs = [];
+    for (const p of xy) { const last = runs.at(-1); if (last?.at(-1).i === p.i - 1) last.push(p); else runs.push([p]); }
+    const stroke = PAL[kind][0], fills = [], lines = [];
+    if (xy.length > 1) { const d = smoothPath(xy, pad, H - pad); fills.push(svg('path', { class: 'prog-area', fill: `url(#pf-${kind}-${id})`, d: `${d} L${xy.at(-1).x},${H} L${xy[0].x},${H} Z` })); }
+    runs.forEach((r, k) => {
+      if (r.length > 1) lines.push(svg('path', { class: 'prog-line', stroke, filter: `url(#pg-${id})`, d: smoothPath(r, pad, H - pad) }));
+      else if (r[0].i !== sel) lines.push(svg('circle', { class: 'prog-pt', fill: stroke, cx: r[0].x, cy: r[0].y, r: 1.6 }));
+      const next = runs[k + 1];
+      if (next) lines.push(svg('line', { class: 'prog-line prog-gap', stroke, x1: r.at(-1).x, y1: r.at(-1).y, x2: next[0].x, y2: next[0].y }));
+    });
+    const here = xy.find(p => p.i === sel);
+    if (here) lines.push(svg('circle', { class: 'prog-dot', stroke, cx: here.x, cy: here.y, r: 2.6 }));
+    return [fills, lines];
+  }
+
+  /** A row: the name (a group's opens its sets), its change, its line, and the chosen day's numbers. */
+  function row({ name, stats, entries, sub = false, group = null }) {
+    const sr = series(stats);
+    // How much it's changed from the first of these sessions to the chosen one
+    const change = (values, k) => {
+      const first = values?.findIndex(v => v != null) ?? -1, now = values?.[sel];
+      if (first < 0 || first >= sel || now == null || now === values[first]) return null;
+      const d = now - values[first];
+      return h('span', { class: `${k === 'weight' ? 'prog-w' : 'prog-r'}${d > 0 ? ' up' : ' down'}` }, `${d > 0 ? '+' : '−'}${amount(k, Math.abs(d), sr.unit)}`);
+    };
+    const deltas = [change(sr.values, sr.main), change(sr.weight, 'weight')].filter(Boolean);
+    const label = [h('span', { class: 'prog-label' }, name), deltas.length ? h('span', { class: 'prog-delta' }, deltas) : null];
+    const head = group
+      ? h('button', { type: 'button', class: 'prog-name prog-toggle', 'aria-expanded': String(open.has(name)), onclick: () => group(head) }, h('span', { class: 'prog-chev', 'aria-hidden': 'true' }), h('span', { class: 'prog-text' }, label))
+      : h('div', { class: 'prog-name' }, sub ? null : h('span', { class: 'prog-chev blank', 'aria-hidden': 'true' }), h('span', { class: 'prog-text' }, label));
+    // Ticked off with nothing to count: a point on each day it was done
+    const ticks = !sr.values && !sr.weight ? entries.map(e => (e ? 1 : null)) : null;
+    const id = `${prefix}${++chartId}`;
+    const drawn = [sr.values && trace(sr.values, 'main', id), sr.weight && trace(sr.weight, 'weight', id), ticks && trace(ticks, 'main', id)].filter(Boolean);
+    // A faint line for each session and the floor, as on Home; then the fills, the chosen day, and the lines
+    const chart = drawn.some(([f, l]) => f.length || l.length) ? svg('svg', { class: 'prog-chart', viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' },
+      defsFor(id),
+      shown.map((_, i) => svg('line', { class: 'prog-day', x1: x(i), x2: x(i), y1: 0, y2: H })),
+      svg('line', { class: 'prog-base', x1: 0, x2: W, y1: H, y2: H }),
+      ...drawn.flatMap(([f]) => f),
       svg('line', { class: 'prog-hair', x1: x(sel), x2: x(sel), y1: 0, y2: H }),
-      svg('path', { class: 'prog-line', d }),
-      here ? svg('circle', { class: 'prog-dot', cx: x(sel), cy: y(here.v), r: 2.6 }) : null);
-    return chart;
+      ...drawn.flatMap(([, l]) => l)) : h('div', { class: 'prog-chart empty' });
+    const t = stats[sel], e = entries[sel];
+    const val = t && (sr.values?.[sel] != null || sr.weight?.[sel] != null)
+      ? [sr.values?.[sel] != null ? h('span', { class: 'prog-r' }, amount(sr.main, sr.values[sel])) : null, sr.weight?.[sel] != null ? h('span', { class: 'prog-w' }, amount('weight', sr.weight[sel], t.unit ?? sr.unit)) : null]
+      : e ? moveText(e) : '–';
+    return h('div', { class: `prog-row${sub ? ' sub' : ''}` }, head, chart, h('span', { class: `prog-val${e ? '' : ' none'}` }, val));
   }
 
   function paint() {
@@ -549,12 +629,19 @@ function progressView(session, past) {
       h('div', { class: 'prog-head' },
         h('span', {}, parseDate(day).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' })),
         h('span', { class: 'hint' }, `${sel + 1} of ${n}`)),
-      ...rows.map(row => {
-        const e = row.entries[sel];
-        return h('div', { class: 'prog-row' },
-          h('span', { class: 'prog-name' }, row.name),
-          line(row),
-          h('span', { class: `prog-val${e ? '' : ' none'}` }, e ? moveText(e) : '–'));
+      ...groups.map(g => {
+        const many = g.lines.length > 1;
+        const wrap = h('div', { class: `prog-group${open.has(g.name) ? ' open' : ''}` });
+        const toggle = btn => {
+          const on = !open.has(g.name);
+          on ? open.add(g.name) : open.delete(g.name);
+          wrap.classList.toggle('open', on);
+          btn.setAttribute('aria-expanded', String(on));
+          vibrate(4);
+        };
+        wrap.append(row({ name: g.name, stats: g.totals, entries: g.entries, group: many ? toggle : null }));
+        if (many) wrap.append(h('div', { class: 'prog-lines' }, h('div', {}, g.lines.map(l => row({ name: l.name, stats: l.at.map(a => a?.stats ?? null), entries: l.at.map(a => a?.entry ?? null), sub: true })))));
+        return wrap;
       }));
   }
   // One gesture for the whole view: touch a line, drag along it
@@ -649,17 +736,11 @@ export function RoutineView(ctx) {
   const closeOpen = () => { if (openRow) { openRow.slide(0); openRow = null; } };
 
   function moveRow(it) {
-    const name = h('input', {
+    const name = tapEdit(h('input', {
       type: 'text', class: 'log-name', value: it.name, placeholder: 'Move', 'aria-label': 'Move name', enterkeyhint: 'next',
       oninput: e => { it.name = e.target.value; paintActions(); },
       onkeydown: e => { if (e.key === 'Enter') e.target.blur(); },
-    });
-    // Touching the name doesn't open the keyboard straight away, so a hold can still lift the row
-    name.addEventListener('pointerdown', e => {
-      if (document.activeElement === name || !it.name) return;
-      e.preventDefault();
-    });
-    name.addEventListener('click', () => { if (document.activeElement !== name) name.focus(); });
+    }));
     // Boxes: reps, then up to four more (weight, a hold, a note…), in the same columns on every set. A
     // move done in sets has a line for each set after the first, under its name. When the boxes need more
     // room than beside the name, every line of the move puts them on a line of their own, under its name.
@@ -752,31 +833,33 @@ export function RoutineView(ctx) {
       onclick: () => { cols++; it.extraDose = undefined; paintMove(); main.querySelectorAll('.extra-input')[cols - 1]?.focus(); },
     }, '+');
     const main = h('div', { class: 'log-line' });
+    // Each set is named by its wording, numbered from the second time that wording comes up in the move:
+    // "Plank", "Side plank", "Plank (2)". A set on the move's own name follows it when it's renamed
+    const lineName = j => numberLines([it.name.trim() || 'Set', ...it.rows.map(x => (x.label?.trim() ? stripNumber(x.label.trim()) : it.name.trim() || 'Set'))])[j + 1];
+    const renumber = () => setLines.querySelectorAll('.set-label').forEach((el, j) => { if (el !== document.activeElement) el.value = lineName(j); });
     function setLabel(x, j) {
-      const auto = () => `${it.name.trim() || 'Set'} (${j + 2})`;
-      const input = h('input', {
-        type: 'text', class: `log-gap set-label${x.label?.trim() ? '' : ' auto'}`, value: x.label?.trim() || auto(), 'data-n': j + 2, 'aria-label': `Name of set ${j + 2}`, maxlength: 40,
+      const input = tapEdit(h('input', {
+        type: 'text', class: 'log-gap set-label', value: lineName(j), 'aria-label': `Name of set ${j + 2}`, maxlength: 40,
         oninput: e => {
-          const v = e.target.value.trim();
-          // Back to the usual name, or cleared: it follows the move again
-          x.label = v && v !== auto() ? e.target.value : undefined;
-          input.classList.toggle('auto', !x.label);
+          const v = stripNumber(e.target.value.trim());
+          // The move's own name, or cleared: it follows the move again
+          x.label = v && key(v) !== key(it.name) ? v : undefined;
           s.touched = true;
+          renumber();
         },
-        onblur: e => { if (!e.target.value.trim()) e.target.value = auto(); },
+        onblur: () => { input.value = lineName(j); renumber(); },
         onkeydown: e => { if (e.key === 'Enter') e.target.blur(); },
-      });
+      }));
       return input;
     }
     const setLines = h('div', { class: 'log-sets' });
-    // Renaming the move renames the sets still on their usual names
-    name.addEventListener('input', () => setLines.querySelectorAll('.set-label.auto').forEach(el => { el.value = `${it.name.trim() || 'Set'} (${el.dataset.n})`; }));
+    name.addEventListener('input', renumber);
     function paintMove() {
       scrollers.length = 0;
       plus.hidden = cols >= MAX_BOXES - 1;
       repeatBtn.hidden = it.rows.length >= MAX_SETS - 1;
       main.replaceChildren(name, h('span', { class: 'log-tools' }, repeatBtn, plus), fields(it, 0));
-      setLines.replaceChildren(...it.rows.map((x, j) => h('div', { class: 'log-line log-set' },
+      setLines.replaceChildren(...it.rows.map((x, j) => carrySet(x, h('div', { class: 'log-line log-set' },
         // Each set is named, lighter than the move: "Push-ups (2)", "(3)" and so on until it's renamed (a
         // different variation that time, or a recording dropped in from the timer)
         setLabel(x, j),
@@ -786,12 +869,42 @@ export function RoutineView(ctx) {
             onclick: () => { it.rows.splice(j, 1); s.touched = true; vibrate(6); paintMove(); },
           }, '−'),
           h('span', { class: 'extra-add ghost', 'aria-hidden': 'true' })),
-        fields(x, j + 1))));
+        fields(x, j + 1)))));
+      arrive(it, main);
+      it.rows.forEach((x, j) => arrive(x, setLines.children[j]));
       fitAll();
+    }
+    // Hold a set to carry it out of the move: onto another move, or between moves to be a move of its own
+    function carrySet(x, line) {
+      holdToCarry(line, {
+        skip: '.did-input, .extra-add, .log-fields, input:not([readonly])',
+        targetAt: (px, py) => dropAt(px, py, it), hint: showDrop,
+        onLift: () => { closeOpen(); list.classList.add('dragging'); },
+        onEnd: () => list.classList.remove('dragging'),
+        swallow: ms => { swallowUntil = performance.now() + ms; },
+        onDrop: t => {
+          const from = it.rows.indexOf(x);
+          // Moved within its own move: just a new place among the sets
+          if (t.slot != null) {
+            const to = t.slot > from ? t.slot - 1 : t.slot;
+            if (to === from) return null;
+            it.rows.splice(from, 1);
+            it.rows.splice(to, 0, x);
+            arriving.set(x, 0);
+            s.touched = true;
+            paint();
+            return rowsNow().find(el => rowItem.get(el) === it)?.querySelectorAll('.log-set')[to];
+          }
+          it.rows.splice(from, 1);
+          const base = x.label?.trim() ? stripNumber(x.label.trim()) : it.name.trim();
+          return placeLine({ did: x.did ?? '', extra: x.extra ?? '' }, base, t);
+        },
+      });
+      return line;
     }
     paintMove();
 
-    const inner = h('div', { class: 'log-inner' }, main, setLines);
+    const inner = editOnTap(h('div', { class: 'log-inner' }, main, setLines));
     const del = h('button', { type: 'button', class: 'log-del', 'aria-label': `Delete ${it.name || 'move'}`, onclick: () => remove() }, 'Delete');
     const row = h('div', { class: 'log-row drag-row' }, del, inner);
     rowItem.set(row, it);
@@ -846,26 +959,87 @@ export function RoutineView(ctx) {
     return row;
   }
 
-  const paint = () => list.replaceChildren(...s.items.map(moveRow));
-  // A recording from the timer, carried over a move
-  const moveAt = (x, y) => {
-    const el = document.elementFromPoint(x, y)?.closest('.log-row');
-    return el && list.contains(el) && rowItem.get(el)?.name.trim() ? { el, it: rowItem.get(el) } : null;
+  const paint = () => {
+    list.replaceChildren(...s.items.map(moveRow));
+    // Something that's just arrived (a time from the player) is brought into view as it pops in
+    const fresh = list.querySelector('.pop-in');
+    const wait = parseFloat(fresh?.style.getPropertyValue('--pop-delay')) || 0;
+    if (wait) setTimeout(() => { fresh.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); vibrate(8); }, wait);
   };
-  // Dropped on a move: its box if nothing's in it yet today, else another set, named by the recording
-  function dropRecording(t, { it }) {
-    const fresh = !it.done && !it.rows?.length && (!it.did.trim() || it.did === it.dose);
-    if (fresh) it.did = t.did;
-    else (it.rows ??= []).push({ did: t.did, extra: '', ...(t.name.trim() && t.name.trim().toLowerCase() !== it.name.trim().toLowerCase() ? { label: t.name.trim() } : {}) });
+  // What a carried line (a recording, or a set taken out of its move) would land on: a move it's over,
+  // or the gap between two moves (near a row's top or bottom edge), where it becomes a move of its own.
+  // Over its own move, a set goes to a new place among the move's other sets.
+  const rowsNow = () => [...list.children].filter(el => rowItem.has(el));
+  function dropAt(x, y, from = null) {
+    const box = list.getBoundingClientRect();
+    if (x < box.left - 24 || x > box.right + 24 || y < box.top - 32 || y > box.bottom + 44) return null;
+    const rows = rowsNow();
+    const gap = (i, at) => ({ gap: i, y: at });
+    for (const [i, el] of rows.entries()) {
+      const r = el.getBoundingClientRect(), edge = Math.min(14, r.height * 0.28);
+      if (y < r.top + edge) return gap(i, r.top);
+      if (y > r.bottom - edge) continue;
+      const it = rowItem.get(el);
+      if (it === from) return slotIn(el, y);
+      return it.name.trim() ? { el, it } : null;
+    }
+    return gap(rows.length, rows.length ? rows.at(-1).getBoundingClientRect().bottom : box.top);
+  }
+  // Where among a move's sets the finger is: before the first set whose middle it's above, else last
+  function slotIn(el, y) {
+    const sets = [...el.querySelectorAll('.log-set')];
+    const i = sets.findIndex(x => { const r = x.getBoundingClientRect(); return y < r.top + r.height / 2; });
+    const at = i < 0 ? sets.at(-1).getBoundingClientRect().bottom + 3 : sets[i].getBoundingClientRect().top - 3;
+    return { slot: i < 0 ? sets.length : i, y: at };
+  }
+  // The move it would land on lights up; a gap shows as a glowing line
+  const gapLine = h('div', { class: 'drop-line', 'aria-hidden': 'true' });
+  ctx.onCleanup(() => gapLine.remove());
+  function showDrop(t) {
+    for (const el of rowsNow()) el.classList.toggle('drop-target', el === t?.el);
+    if (t?.y == null) { gapLine.classList.remove('on'); return; }
+    if (!gapLine.isConnected) document.body.append(gapLine);
+    const box = list.getBoundingClientRect();
+    Object.assign(gapLine.style, { left: `${box.left}px`, width: `${box.width}px`, transform: `translateY(${t.y - 1}px)` });
+    gapLine.classList.add('on');
+  }
+  /**
+   * Puts a carried line where it was dropped: on a move, its box if that's empty, else a set of its own
+   * (named by its wording, so a second "Plank" reads "Plank (2)"); in a gap, a new move. Returns the line
+   * it became, for the carried copy to land on.
+   */
+  function placeLine(x, base, t) {
+    let line, it = t.it;
+    if (it) {
+      if (!it.did.trim() && !it.rows?.length) { it.did = x.did; if (x.extra) it.extra = x.extra; line = it; }
+      else { line = { did: x.did, extra: x.extra ?? '', ...(base && key(base) !== key(it.name) ? { label: base } : {}) }; (it.rows ??= []).push(line); }
+    } else {
+      it = line = { name: base, dose: x.did, did: x.did, extra: x.extra ?? '', done: true, rows: [] };
+      s.items.splice(t.gap, 0, it);
+    }
     it.done = true;
-    (s.timedMoves ??= new Set()).add(it.name.trim());
-    saveRecordings(s, it);
+    s.touched = true;
+    arriving.set(line, 0);
     paint();
+    paintActions();
+    const row = rowsNow().find(el => rowItem.get(el) === it);
+    // A new move with no name yet is ready to be named
+    if (line === it && t.gap != null) row?.classList.add('pop-in-row');
+    if (!it.name.trim()) unlock(row?.querySelector('.log-name'));
+    return line === it ? row?.querySelector('.log-line') : row?.querySelector('.log-set:last-child');
+  }
+  // A recording dropped from the timer: kept with the day's session straight away
+  function dropRecording(t, target) {
+    const base = stripNumber(t.name.trim());
+    const landed = placeLine({ did: t.did }, base, target);
+    const it = target.it ?? s.items[target.gap];
+    if (it.name.trim()) { (s.timedMoves ??= new Set()).add(it.name.trim()); saveRecordings(s, it); } else saveRecordings(s);
+    return landed;
   }
   paint();
-  // Hold a row (its name or the space around it, not the box) to lift it, then drag
+  // Hold a row (its name or the space around it, not a box or a set) to lift it, then drag
   dragHandles(list, {
-    hold: true, skip: '.did-input, .extra-add, .log-fields, .log-name:focus, .log-del', onLift: closeOpen,
+    hold: true, skip: '.did-input, .extra-add, .log-fields, input:not([readonly]), .log-del', onLift: closeOpen, scale: 1.02,
     onReorder: rows => { s.items.splice(0, s.items.length, ...rows.map(x => rowItem.get(x))); },
   });
   const closeOnTapAway = e => { if (openRow && !openRow.contains(e.target)) closeOpen(); };
@@ -1094,7 +1268,7 @@ export function RoutineView(ctx) {
     body.append(
     list,
     add,
-    stopwatch(s, ctx, { moveAt, onDrop: dropRecording }),
+    stopwatch(s, ctx, { targetAt: (x, y) => dropAt(x, y), hint: showDrop, onDrop: dropRecording }),
     field,
     h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Reminders'), times),
     ...[r ? h('button', {
@@ -1256,50 +1430,161 @@ function micButton({ label, onSaid, onListen = () => {}, once = false }) {
 }
 
 /**
- * A row's touch: swipe left to show Delete (a short swipe springs back), and, with drag, hold to pick it up
- * and carry it onto a move. The row floats under the finger; a move it's over lights up; letting go there
- * drops it in with a small settle, anywhere else it glides home.
+ * A name box that only takes the keyboard once it's tapped. Until then it's read-only and lets touches
+ * through to its row, so holding the row to drag it never brings the keyboard up (editOnTap opens it).
+ */
+function tapEdit(input) {
+  input.readOnly = true;
+  input.classList.add('tap-edit');
+  input.addEventListener('blur', () => { input.readOnly = true; });
+  // Touches pass through it while it's read-only, so a box that gets focus anyway came from the keyboard
+  // (Tab): it's ready to type in
+  input.addEventListener('focus', () => { input.readOnly = false; });
+  return input;
+}
+function unlock(input) {
+  if (!input) return;
+  input.readOnly = false;
+  input.focus();
+  const n = input.value.length;
+  input.setSelectionRange?.(n, n);
+}
+/** A tap on a row (not a drag, a swipe or one of its buttons) opens the box under the finger, else the line's name. */
+function editOnTap(area, swallowed = () => false) {
+  area.addEventListener('click', e => {
+    if (swallowed() || e.target.closest('button, .log-fields, .log-tools, input:not([readonly])')) return;
+    const line = e.target.closest('.log-line');
+    const boxes = [...(line ?? area).querySelectorAll('input.tap-edit')];
+    const near = b => { const r = b.getBoundingClientRect(); return e.clientX >= r.left - 8 && e.clientX <= r.right + 8; };
+    unlock(boxes.find(near) ?? boxes[0]);
+  });
+  return area;
+}
+
+const CARRY_EASE = 'cubic-bezier(.2, .9, .25, 1)';
+/**
+ * A line picked up and carried. A floating copy follows the finger; whatever it would land on is shown
+ * (hint), and the page scrolls while the finger rests near the top or bottom of the screen. Letting go,
+ * onDrop(target) places it and returns the line it became, and the copy settles onto that line; with no
+ * target it glides back home. onEnd runs once it's all over.
+ */
+function carried(src, x, y, { targetAt, hint = () => {}, onDrop, onEnd = () => {} }) {
+  const box = src.getBoundingClientRect();
+  const ghost = src.cloneNode(true);
+  ghost.classList.add('sw-ghost');
+  Object.assign(ghost.style, { position: 'fixed', left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, margin: 0, zIndex: 50, pointerEvents: 'none' });
+  document.body.append(ghost);
+  ghost.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.04)' }], { duration: 200, easing: CARRY_EASE, fill: 'forwards' });
+  const dx = x - box.left, dy = y - box.top;
+  let target = null, at = { x, y }, raf = 0;
+  const same = (a, b) => a?.el === b?.el && a?.gap === b?.gap && a?.slot === b?.slot;
+  const aim = () => {
+    const next = targetAt(at.x, at.y);
+    if (!same(next, target) && (next?.el || next?.y != null)) vibrate(4);
+    target = next;
+    hint(target);
+  };
+  const edge = () => {
+    const e = 80, speed = at.y < e ? -(e - at.y) / 5 : at.y > innerHeight - e ? (at.y - (innerHeight - e)) / 5 : 0;
+    if (speed) { scrollBy(0, speed); aim(); }
+    raf = requestAnimationFrame(edge);
+  };
+  raf = requestAnimationFrame(edge);
+  return {
+    move(px, py) {
+      at = { x: px, y: py };
+      ghost.style.left = `${px - dx}px`;
+      ghost.style.top = `${py - dy}px`;
+      aim();
+    },
+    drop() {
+      cancelAnimationFrame(raf);
+      const t = target;
+      hint(null);
+      const landed = t ? onDrop(t) : null;
+      if (landed) {
+        const to = landed.getBoundingClientRect();
+        vibrate(10);
+        ghost.animate([{ transform: 'scale(1.04)', opacity: 1 }, { transform: `translate(${to.left - ghost.offsetLeft}px, ${to.top - ghost.offsetTop}px) scale(1)`, opacity: 0 }],
+          { duration: 280, easing: CARRY_EASE, fill: 'forwards' }).finished.then(() => { ghost.remove(); onEnd(); });
+        return;
+      }
+      const home = src.getBoundingClientRect();
+      ghost.animate([{ left: ghost.style.left, top: ghost.style.top, transform: 'scale(1.04)' }, { left: `${home.left}px`, top: `${home.top}px`, transform: 'scale(1)' }],
+        { duration: 300, easing: CARRY_EASE, fill: 'forwards' }).finished.then(() => { ghost.remove(); onEnd(); });
+    },
+  };
+}
+
+/** Hold a line (not the parts of it in skip) to pick it up and carry it, as carried() describes. */
+function holdToCarry(el, { skip, onLift = () => {}, swallow = () => {}, onEnd = () => {}, ...opts }) {
+  const HOLD = 380, SLOP = 8;
+  let press = null, lifted = null;
+  el.addEventListener('pointerdown', e => {
+    if (e.button > 0 || e.target.closest(skip)) return;
+    e.dragClaimed = true; // the list's own hold (lifting the whole move) leaves this one alone
+    press = { x: e.clientX, y: e.clientY, id: e.pointerId, mouse: e.pointerType === 'mouse' };
+    press.timer = setTimeout(lift, HOLD);
+  });
+  function lift() {
+    if (!press) return;
+    try { el.setPointerCapture(press.id); } catch { /* gone */ }
+    el.classList.add('carried');
+    onLift();
+    vibrate(12);
+    lifted = carried(el, press.x, press.y, { ...opts, onEnd: () => { el.classList.remove('carried'); onEnd(); } });
+    press = null;
+  }
+  el.addEventListener('pointermove', e => {
+    if (lifted) { e.preventDefault(); lifted.move(e.clientX, e.clientY); return; }
+    if (!press || Math.hypot(e.clientX - press.x, e.clientY - press.y) <= SLOP) return;
+    clearTimeout(press.timer);
+    // A mouse pulling up or down picks it up straight away (sideways is still the move's swipe); a finger
+    // has to hold first, so it can still scroll
+    if (press.mouse && Math.abs(e.clientY - press.y) > Math.abs(e.clientX - press.x)) { lift(); lifted.move(e.clientX, e.clientY); } else press = null;
+  });
+  const up = () => {
+    if (press) { clearTimeout(press.timer); press = null; }
+    if (!lifted) return;
+    swallow(400);
+    const l = lifted;
+    lifted = null;
+    l.drop();
+  };
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+  el.addEventListener('touchmove', e => { if (lifted) e.preventDefault(); }, { passive: false });
+  el.addEventListener('contextmenu', e => e.preventDefault());
+}
+
+/**
+ * A recording's touch: swipe left to show Delete (a short swipe springs back), and, with drag, hold to
+ * pick it up and carry it onto a move, or between moves to make it one (see carried()).
  */
 function gestures(row, inner, { onDelete, drag = null, swallow = () => {} }) {
   const HOLD = 380, SLOP = 8;
-  let sw = null, hold = 0, lifted = null, target = null;
+  let sw = null, hold = 0, lifted = null;
   row.slide = x => { inner.style.transform = x ? `translateX(${x}px)` : ''; row.classList.toggle('open', x < 0); };
   const end = () => { clearTimeout(hold); hold = 0; };
   inner.addEventListener('pointerdown', e => {
     if (e.button > 0 || e.target.closest('.log-del') || document.activeElement?.closest?.('.sw-row') === row && e.target === document.activeElement) return;
-    sw = { x: e.clientX, y: e.clientY, base: row.classList.contains('open') ? -84 : 0, on: false, id: e.pointerId };
-    if (drag) hold = setTimeout(() => { if (sw && !sw.on) lift(e); }, HOLD);
+    sw = { x: e.clientX, y: e.clientY, base: row.classList.contains('open') ? -84 : 0, on: false, id: e.pointerId, mouse: e.pointerType === 'mouse' };
+    if (drag) hold = setTimeout(() => { if (sw && !sw.on) lift(); }, HOLD);
   });
-  function lift(e) {
+  function lift() {
     try { inner.setPointerCapture(sw.id); } catch { /* gone */ }
-    const box = row.getBoundingClientRect();
-    const ghost = inner.cloneNode(true);
-    ghost.classList.add('sw-ghost');
-    Object.assign(ghost.style, { position: 'fixed', left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, margin: 0, zIndex: 50, pointerEvents: 'none' });
-    document.body.append(ghost);
-    lifted = { ghost, dx: sw.x - box.left, dy: sw.y - box.top, x: sw.x, y: sw.y };
     row.classList.add('carried');
     vibrate(12);
-    ghost.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.04)' }], { duration: 180, easing: 'cubic-bezier(.2,.9,.25,1)', fill: 'forwards' });
+    lifted = carried(inner, sw.x, sw.y, { ...drag, onEnd: () => row.classList.remove('carried') });
   }
   const move = e => {
-    if (lifted) {
-      e.preventDefault();
-      lifted.x = e.clientX; lifted.y = e.clientY;
-      lifted.ghost.style.left = `${e.clientX - lifted.dx}px`;
-      lifted.ghost.style.top = `${e.clientY - lifted.dy}px`;
-      const next = drag.moveAt(e.clientX, e.clientY);
-      if (next?.el !== target?.el) { target?.el.classList.remove('drop-target'); next?.el.classList.add('drop-target'); if (next) vibrate(4); }
-      target = next;
-      // Near the top or bottom of the screen, the page scrolls to reach moves out of view
-      const edge = 80, speed = e.clientY < edge ? -(edge - e.clientY) / 5 : e.clientY > innerHeight - edge ? (e.clientY - (innerHeight - edge)) / 5 : 0;
-      if (speed) scrollBy(0, speed);
-      return;
-    }
+    if (lifted) { e.preventDefault(); lifted.move(e.clientX, e.clientY); return; }
     if (!sw) return;
     const dx = e.clientX - sw.x, dy = e.clientY - sw.y;
     if (!sw.on) {
       if (Math.hypot(dx, dy) > SLOP) end();
+      // A mouse pulling up or down picks it up straight away (a finger holds first); sideways is still a swipe
+      if (drag && sw.mouse && Math.abs(dy) > SLOP && Math.abs(dy) > Math.abs(dx)) { lift(); lifted.move(e.clientX, e.clientY); return; }
       if (Math.abs(dx) < 10 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
       sw.on = true;
       row.classList.add('swiping');
@@ -1309,25 +1594,10 @@ function gestures(row, inner, { onDelete, drag = null, swallow = () => {} }) {
   const up = e => {
     end();
     if (lifted) {
-      const { ghost } = lifted;
       swallow(400);
-      if (target) {
-        const to = target.el.getBoundingClientRect();
-        ghost.animate([{ transform: 'scale(1.04)', opacity: 1 }, { transform: `translate(${to.left - ghost.offsetLeft}px, ${to.top + to.height / 2 - ghost.offsetTop - ghost.offsetHeight / 2}px) scale(.6)`, opacity: 0 }], { duration: 260, easing: 'cubic-bezier(.2,.9,.25,1)', fill: 'forwards' })
-          .finished.then(() => ghost.remove());
-        target.el.classList.remove('drop-target');
-        target.el.animate([{ transform: 'scale(1.02)' }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.2,.9,.25,1)' });
-        vibrate(10);
-        const t = target;
-        lifted = null; target = null; row.classList.remove('carried');
-        drag.onDrop(t);
-      } else {
-        const home = row.getBoundingClientRect();
-        ghost.animate([{ left: ghost.style.left, top: ghost.style.top }, { left: `${home.left}px`, top: `${home.top}px` }], { duration: 300, easing: 'cubic-bezier(.2,.9,.25,1)', fill: 'forwards' })
-          .finished.then(() => { ghost.remove(); row.classList.remove('carried'); });
-        lifted = null;
-      }
-      sw = null;
+      const l = lifted;
+      lifted = null; sw = null;
+      l.drop();
       return;
     }
     if (!sw) return;
@@ -1346,6 +1616,18 @@ function gestures(row, inner, { onDelete, drag = null, swallow = () => {} }) {
   // Tapping away closes Delete again (and the listener goes once the row has)
   const away = e => { if (!row.isConnected) return document.removeEventListener('pointerdown', away, true); if (row.classList.contains('open') && !row.contains(e.target)) row.slide(0); };
   document.addEventListener('pointerdown', away, true);
+}
+
+/** Pops a line in when it has just arrived: the line opens and its box springs in with a soft glow. */
+function arrive(x, line) {
+  if (!line || !arriving.has(x)) return;
+  const wait = arriving.get(x);
+  arriving.delete(x);
+  for (const el of [line, line.querySelector('.did-input')]) {
+    if (!el) continue;
+    el.classList.add('pop-in');
+    el.style.setProperty('--pop-delay', `${wait}ms`);
+  }
 }
 
 const SCRUB_STEP = 14; // px of finger travel per step
@@ -1452,7 +1734,9 @@ export function RoutineRunView(ctx) {
           h('span', { class: 'sw-icon' }), h('span', {}, 'Time it'));
         b.querySelector('.sw-icon').innerHTML = CLOCK;
       }
-      el.replaceChildren(b);
+      // Timed more than once: every time taken, in order, each kept on its own line
+      const again = (it.rows ?? []).filter(x => x.timed);
+      el.replaceChildren(b, again.length ? h('div', { class: 'run-times' }, [it, ...again].map(x => h('span', {}, x.did))) : '');
     };
     paint();
     return el;
