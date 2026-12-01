@@ -41,8 +41,8 @@ export function SettingsView() {
 
     h('section', { class: 'card glass' },
       row('#/help', 'Help & safety'),
-      externalRow('https://reginaldoke.github.io/unfug-my-back/privacy.html', 'Privacy policy'),
-      externalRow('https://reginaldoke.github.io/unfug-my-back/support.html', 'Support')));
+      externalRow('https://reginaldoke.github.io/backstory/privacy', 'Privacy policy'),
+      externalRow('https://reginaldoke.github.io/backstory/support', 'Support')));
 }
 
 function appearanceSection() {

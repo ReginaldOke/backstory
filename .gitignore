@@ -16,3 +16,6 @@ ios/DerivedData-*/
 
 # A blank Xcode project made by hand; the app lives in ios/
 /Untitled Project/
+
+# Test moments with sample data, for this Mac only
+web/.qa/

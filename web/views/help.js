@@ -40,7 +40,7 @@ export function HelpView() {
         h('p', { class: 'fine' }, 'You use the app and do any exercise at your own risk. To the extent the law allows, the app is provided as is, without warranties, and its maker isn’t liable for injury or loss from using it. Nothing here limits rights you have by law.')),
       part('Your data',
         h('p', {}, 'Your diary stays on this device. It only leaves when you share or export it. You can delete it in Settings.'),
-        h('a', { class: 'help-link', href: 'https://reginaldoke.github.io/unfug-my-back/privacy.html', target: '_blank', rel: 'noopener' }, 'Privacy policy ›')),
+        h('a', { class: 'help-link', href: 'https://reginaldoke.github.io/backstory/privacy', target: '_blank', rel: 'noopener' }, 'Privacy policy ›')),
       part('Open-source software',
         h('p', { class: 'fine' }, 'Back Story is built with this software. Thank you to the people who make it.'),
         ITEMS.map(([name, who, licence, url]) => h('p', { class: 'fine' },

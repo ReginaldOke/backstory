@@ -8,6 +8,8 @@ cp -R web dist
 rm -rf dist/vendor
 # The marketing page's clips stay on the website, out of the app
 rm -rf dist/assets/site
+# Test moments with sample data are for this Mac only
+rm -rf dist/.qa
 mkdir -p dist/vendor/three/build dist/vendor/three/examples/jsm/controls dist/vendor/three/examples/jsm/loaders dist/vendor/three/examples/jsm/utils
 cp node_modules/three/build/three.module.js node_modules/three/build/three.core.js dist/vendor/three/build/
 cp node_modules/three/examples/jsm/controls/OrbitControls.js dist/vendor/three/examples/jsm/controls/

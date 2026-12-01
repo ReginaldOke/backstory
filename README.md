@@ -15,7 +15,7 @@ Open http://localhost:4321. The server only answers this Mac. To try it from a p
 
 ## Use it on your phone
 
-Live site: https://reginaldoke.github.io/unfug-my-back/ (redeploys on every push to `main`).
+Live site: https://reginaldoke.github.io/backstory/ (redeploys on every push to `main`).
 
 On iPhone, open it in **Safari → Share → Add to Home Screen**. It then opens full screen, works offline, and its data isn't cleared the way website data can be after 7 days unused. Data lives on the phone; use Settings → Export now and then as a backup.
 

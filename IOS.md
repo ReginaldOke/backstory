@@ -33,7 +33,7 @@ Needs the Apple Developer Program ($99/yr, approval usually 1–2 days).
 
 ## App Store submission
 
-- **Privacy policy URL:** https://reginaldoke.github.io/unfug-my-back/privacy.html
+- **Privacy policy URL:** https://reginaldoke.github.io/backstory/privacy
 - **App Privacy ("nutrition label"):** Data Not Collected (everything stays on device; nothing is sent to a server).
 - **Category:** Health & Fitness. **Age rating:** answer the questions honestly; expect 13+.
 - **Screenshots:** 6.9" iPhone (1320 × 2868), in `appstore/`, which isn't in Git. iPhone only,
