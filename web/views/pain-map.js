@@ -14,12 +14,15 @@ const PITCH = MIN_PITCH; // a day's room while they scroll
 const PLAY_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z" fill="currentColor"/></svg>';
 const PAUSE_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/></svg>';
 
-// Pain on the diary's own scale, in four clean bands: the least it's ever hurt is teal, then yellow and
-// orange, to red for the most. The strip's days and the spots on the body share it.
-const SCALE = [['#74d4c0', '#3f9f92'], ['#f3d46e', '#d9ac4f'], ['#f3a46e', '#d9784f'], ['#f4807a', '#d8505f']];
+// Pain on the diary's own scale, a smooth run of rich colours: the least it's ever hurt is green, through
+// gold and amber, to red for the most. The strip's days and the spots on the body share it.
+const RAMP = [[56, 180, 139], [217, 189, 74], [238, 139, 58], [229, 72, 77]];
+const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+const hex = c => `#${c.map(v => v.toString(16).padStart(2, '0')).join('')}`;
 const relativeColour = (lo, hi) => p => {
-  const [light, deep] = SCALE[Math.min(SCALE.length - 1, Math.floor((hi > lo ? (p - lo) / (hi - lo) : 0) * SCALE.length))];
-  return { light, deep };
+  const t = Math.max(0, Math.min(1, hi > lo ? (p - lo) / (hi - lo) : 0)) * (RAMP.length - 1);
+  const i = Math.min(RAMP.length - 2, Math.floor(t)), c = mix(RAMP[i], RAMP[i + 1], t - i);
+  return { light: hex(mix(c, [255, 255, 255], 0.22)), deep: hex(c) };
 };
 
 /** Every spot marked in a check-in, with its day. */
@@ -45,9 +48,11 @@ function spotsBetween(marked, from, to, step = false) {
   }
   const list = [...groups.values()];
   const most = Math.max(1, ...list.map(g => g.n));
+  // The more spots there are at once, the smaller each, so they all show rather than one blur
+  const fit = Math.max(0.35, Math.min(1, Math.sqrt(8 / Math.max(1, list.length))));
   return list.map(g => ({
     regionId: g.regionId, side: g.side, modelPoint: g.modelPoint, intensity: g.sum / g.n,
-    scale: step ? 0.8 + 0.06 * (g.sum / g.n) : 0.7 + 0.9 * (g.n / most), count: g.n,
+    scale: (step ? 0.8 + 0.06 * (g.sum / g.n) : 0.7 + 0.9 * (g.n / most)) * fit, count: g.n,
     label: step ? `${regionById[g.regionId].displayName} · ${(g.sum / g.n).toFixed(0)}/10${g.n > 1 ? `, ${g.n} times` : ''}`
       : `${regionById[g.regionId].displayName} · ${g.n} ${g.n === 1 ? 'time' : 'times'}, ${(g.sum / g.n).toFixed(0)}/10 on average`,
   }));
@@ -84,18 +89,19 @@ export function openPainMap() {
     const ranges = chartRanges(daysBetween(first, today) + 1);
     // A month to start with, or the next longest where there's no month
     let range = ranges.find(([v]) => v >= 30)?.[0] ?? ranges.at(-1)?.[0] ?? 7;
-    // Days by their pain against every check-in; spots on the body by theirs against every spot marked
-    const colour = relativeColour(Math.min(...painOn.values()), Math.max(...painOn.values()));
-    const spotColour = relativeColour(Math.min(...marked.map(x => x.m.intensity ?? 5)), Math.max(...marked.map(x => x.m.intensity ?? 5)));
+    // One scale for the days and the spots on the body, so the same pain is the same colour in both
+    const scores = [...painOn.values(), ...marked.map(x => x.m.intensity ?? 5)];
+    const colour = relativeColour(Math.min(...scores), Math.max(...scores));
     let steps = [], at = -1, timer = 0;
     // Whether there are more days than room, so the strip scrolls, and how far apart the days sit
     let scrolls = false, pitch = PITCH;
 
     const markers = [];
     const body = webglAvailable() ? Body3D({ markers, readOnly: true }) : RegionList({ markers });
-    const stage = h('div', { class: 'pain-map-stage' }, body);
-    const list = h('div', { class: 'pain-map-list' });
     const when = h('p', { class: 'pm-when', 'aria-live': 'polite' });
+    // The day shows at the top of the body, well clear of a finger sliding along the strip
+    const stage = h('div', { class: 'pain-map-stage' }, body, when);
+    const list = h('div', { class: 'pain-map-list' });
     const play = h('button', { type: 'button', class: 'well action pm-play', 'aria-label': 'Play', onclick: () => (timer ? stop() : start()) });
     play.innerHTML = PLAY_ICON;
     const thumb = h('span', { class: 'pm-thumb', 'aria-hidden': 'true' });
@@ -139,7 +145,7 @@ export function openPainMap() {
     function show() {
       const st = steps[at];
       const spots = st ? spotsBetween(marked, st.date, st.date, true) : spotsBetween(marked, steps[0]?.date ?? today, today);
-      body.showMarkers(spots.map(sp => ({ ...sp, color: spotColour(sp.intensity).light })));
+      body.showMarkers(spots.map(sp => ({ ...sp, color: colour(sp.intensity).deep })));
       strip.classList.toggle('picking', !!st);
       if (st) strip.setAttribute('aria-valuenow', String(at + 1));
       else strip.removeAttribute('aria-valuenow');
@@ -314,7 +320,6 @@ export function openPainMap() {
       h('div', { class: 'row between' }, h('h2', {}, 'Where it hurt'), picker),
       stage,
       h('div', { class: 'pm-time' }, play, strip),
-      when,
       list);
   }, { full: true });
 }

@@ -74,7 +74,8 @@ export function Body3D({ markers, defaultIntensity = () => 5, onChange = () => {
 
   // ---------- markers ----------
   // Glows add light on a dark page; on a light one that bleaches them white, so there they're painted on
-  const glowBlend = () => (document.documentElement.dataset.theme === 'light' ? THREE.NormalBlending : THREE.AdditiveBlending);
+  const light = () => document.documentElement.dataset.theme === 'light';
+  const glowBlend = () => (light() ? THREE.NormalBlending : THREE.AdditiveBlending);
   // Red, deeper the more it hurts; or a colour of its own where one's given
   const markerColor = m => (m.color ? new THREE.Color(m.color) : new THREE.Color().setHSL(0.01, 1, 0.62 - m.intensity * 0.012));
   const halo = haloTexture();
@@ -304,7 +305,14 @@ export function Body3D({ markers, defaultIntensity = () => 5, onChange = () => {
       if (k === 1) introStart = null;
     }
     if (readOnly) easeMarkers();
-    for (const s of markerGroup.children) if (s.isSprite) s.material.opacity = 0.65 + 0.35 * Math.sin(t * 3 + s.userData.pulse);
+    // Softer on a light page, where the glow is painted on rather than adding light
+    // The look can change while it's open (light by day, dark from 5pm), so the glows follow it
+    const base = light() ? 0.5 : 1, blend = glowBlend();
+    for (const s of markerGroup.children) {
+      if (!s.isSprite) continue;
+      if (s.material.blending !== blend) { s.material.blending = blend; s.material.needsUpdate = true; }
+      s.material.opacity = base * (0.65 + 0.35 * Math.sin(t * 3 + s.userData.pulse));
+    }
     controls.update();
     renderer.render(scene, camera);
   });

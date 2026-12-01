@@ -99,7 +99,6 @@ function build() {
   return {
     top: [
       h('header', { class: 'top-bar' }, h('h1', { class: 'wordmark' }, 'Back Story')),
-      notifyNudge(),
     ],
     parts: {
       hero: section('hero', hero(entry, today)),
@@ -142,6 +141,8 @@ function topFinding() {
 }
 const markFinding = (key, n) => R.setSettings({ findingSeen: { ...(R.settings().findingSeen ?? {}), [key]: n } });
 
+const QUIET_MS = 60 * 60 * 1000;
+
 function NoticeSlot(ctx) {
   const el = h('div', { class: 'notices', 'aria-live': 'polite' });
   const shown = new Map(); // key -> wrapper element
@@ -152,7 +153,11 @@ function NoticeSlot(ctx) {
   const first = topFinding();
   if (first) markFinding(first.key, (R.settings().findingSeen?.[first.key] ?? 0) + 1);
 
-  const notice = (key, { title, body, href, actions = [], onClose, full, art }) => {
+  // Once one's closed, the others waiting stay away for an hour rather than popping straight up in its
+  // place. A banner that comes in after that can still show.
+  const hush = () => R.setSettings({ noticesQuiet: { until: Date.now() + QUIET_MS, banners: banners.map(b => `b${b.id}`) } });
+  const notice = (key, { title, body, href, actions = [], onClose: closed, full, art }) => {
+    const onClose = () => { hush(); closed(); };
     const text = h(href ? 'a' : 'div', { class: 'notice-text', href }, h('strong', {}, title), body ? h('span', {}, body) : null);
     const card = h('div', { class: `notice glass${full ? ' full' : ''}${art ? ' with-art' : ''}`, role: 'status' },
       h('div', { class: 'notice-main' }, art ? h('div', { class: 'notice-art', 'aria-hidden': 'true' }, art) : null, text,
@@ -199,8 +204,16 @@ function NoticeSlot(ctx) {
         onClose: () => { markFinding(f.key, FINDING_VISITS); update(); },
       }));
     }
-    // One at a time: the newest banner, else the care note, else a finding. The rest wait their turn.
-    const pick = [...want.keys()].filter(k => k.startsWith('b')).at(-1) ?? [...want.keys()][0];
+    // Asking to turn on notifications comes last, after anything else waiting
+    const nudge = notifyNudge(hush);
+    if (nudge) want.set('n', () => h('div', { class: 'notice-wrap', 'data-key': 'n' }, h('div', { class: 'notice-inner' }, nudge)));
+    const quiet = R.settings().noticesQuiet;
+    // A care note (pain that stays high, a warning sign) is never held back
+    if (quiet?.until > Date.now()) for (const k of [...want.keys()]) if (!k.startsWith('c') && (!k.startsWith('b') || quiet.banners.includes(k))) want.delete(k);
+    // One at a time: the care note, else the newest banner, else a finding, else the ask for notifications.
+    // The rest wait their turn.
+    const keys = [...want.keys()];
+    const pick = keys.find(k => k.startsWith('c')) ?? keys.filter(k => k.startsWith('b')).at(-1) ?? keys[0];
     for (const k of [...want.keys()]) if (k !== pick) want.delete(k);
     // Gone: fold away, then remove
     for (const [key, w] of shown) {
@@ -229,10 +242,10 @@ const BELL = () => {
   return el;
 };
 
-/** After the first check-in, a quiet prompt to allow notifications, until it's answered or dismissed. */
-function notifyNudge() {
+/** After the first check-in, a quiet prompt to allow notifications, until it's answered or dismissed. Waits behind other notices. */
+function notifyNudge(onClose) {
   if (!R.checkins.all().length || notificationStatus() !== 'default' || R.settings().notifyNudgeDismissed) return null;
-  const dismiss = () => R.setSettings({ notifyNudgeDismissed: true });
+  const dismiss = () => { onClose(); R.setSettings({ notifyNudgeDismissed: true }); };
   return h('div', { class: 'nudge glass' },
     BELL(),
     h('span', { class: 'grow' }, 'Get a nudge to move, and one to check in each evening.'),

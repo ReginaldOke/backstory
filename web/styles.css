@@ -869,6 +869,8 @@ details.more[open] summary { margin-bottom: 10px; }
 .sample-wrap { position: relative; border-radius: 22px; overflow: hidden; margin: 0 -8px; }
 .sample-chart { pointer-events: none; padding: 0 0 4px; }
 .sample-chart .trend-readout { display: none; }
+/* No today line on the sample: nothing's been picked */
+.sample-chart .hair { display: none; }
 .frost {
   position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;
   padding: 20px; text-align: center; border-radius: inherit;
@@ -2521,7 +2523,8 @@ button.prog-name { background: none; border: 0; padding: 0; color: inherit; font
 .pm-thumb {
   position: absolute; left: 0; top: 50%; width: 10px; height: 32px; margin-top: -16px; border-radius: 5px; pointer-events: none;
   background: linear-gradient(180deg, var(--dot, #fff), var(--dot2, #ddd));
-  box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px rgba(255, 255, 255, 0.85), 0 6px 16px -4px var(--dot2, transparent);
+  /* A thin white ring, lifted by a soft shadow so it shows on a light page too */
+  box-shadow: 0 0 0 2px #fff, 0 2px 8px rgba(0, 0, 0, 0.18);
   opacity: 0; scale: .6;
   transition: transform .38s var(--spring), opacity .2s, scale .3s var(--spring), background .25s;
 }
@@ -2529,10 +2532,12 @@ button.prog-name { background: none; border: 0; padding: 0; color: inherit; font
 .pm-strip.sliding .pm-thumb { transition: opacity .2s, scale .3s var(--spring), background .25s; }
 .pm-strip.sliding .pm-thumb { scale: 1.12; }
 .pm-strip:focus-visible { border-radius: 8px; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.5); }
-.pm-when { margin: -6px 0 0; text-align: center; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; min-height: 1.4em; }
+.pm-when { position: absolute; top: 16px; left: 0; right: 0; z-index: 1; margin: 0; pointer-events: none; text-align: center; font-size: 13px; color: var(--ink-2); font-variant-numeric: tabular-nums; min-height: 1.4em; }
 .pm-when strong { font-weight: 500; color: var(--ink); }
-.pain-map-stage { margin: 0 calc(-1 * var(--gutter)); }
+.pain-map-stage { position: relative; margin: 0 calc(-1 * var(--gutter)); }
 .pain-map-stage .body3d { height: min(58vh, 520px); }
+/* Without 3D, the list of places starts below the day shown at the top */
+.pain-map-stage .region-list { padding-top: 44px; }
 .pain-map-list { display: flex; flex-direction: column; }
 .pain-map-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--well); font-size: 15px; }
 .pain-map-row:last-child { border-bottom: 0; }
