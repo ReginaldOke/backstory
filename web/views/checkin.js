@@ -13,6 +13,7 @@ import { askPermissions } from '../lib/native.js';
 import { BUILT_IN, checkinSteps, autoAdvances, isSliderStep } from '../lib/checkin-steps.js';
 import { streakMilestone } from '../lib/milestones.js';
 import { Cheer, CHEER_TEXT, cheerPreview } from './cheer.js';
+import { painColour } from '../lib/pain-colour.js';
 
 // Drafts survive leaving the survey (e.g. to add a factor or log a routine) within this session
 const drafts = new Map();
@@ -178,8 +179,10 @@ export function CheckinView(ctx) {
         const yMarkers = yEntry ? R.checkins.markersFor(yEntry.id) : [];
         // Revisiting with spots already marked: let them add or edit without being whisked away
         const revisit = draft.markers.length > 0;
+        // Spots in the same colours as the map of where it's hurt: green for your least pain, red for your most
+        const colour = painColour();
         const opts = {
-          markers: draft.markers, defaultIntensity: () => draft.pain ?? 5, onChange: renderFooter,
+          markers: draft.markers, defaultIntensity: () => draft.pain ?? 5, onChange: renderFooter, colourOf: p => colour(p).deep,
           onAdd: () => { if (!revisit) advanceSoon(650); },
         };
         const map = has3D ? Body3D(opts) : RegionList(opts);

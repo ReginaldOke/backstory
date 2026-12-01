@@ -12,7 +12,7 @@ import { localDate, addDays, daysBetween, fmtTime, minutesSince, parseDate } fro
 import { fmtAmount, reminderOn } from '../lib/labels.js';
 import { TrendChart, PALETTES, extraPalettes } from './chart.js';
 import { PainCalendar } from './calendar.js';
-import { Ruler, SelectCard, PENCIL, healthSwitch } from './controls.js';
+import { SelectCard, PENCIL, healthSwitch } from './controls.js';
 import { openReminderSheet, hoursSummary } from './reminder-sheet.js';
 import { justFinished } from './routines.js';
 import { dragHandles } from './sortable.js';
@@ -685,7 +685,6 @@ function patRow(a, w) {
 function movementTile() {
   const s = R.settings();
   const { pending } = reminders.status();
-  const sinceMove = s.lastMovementAt ? minutesSince(s.lastMovementAt) : 0;
   const paused = s.pausedUntil && new Date(s.pausedUntil) > new Date();
   const left = pending ? Math.max(0, Math.ceil((new Date(pending.scheduledFor) - Date.now()) / 60_000)) : null;
   // Outside the nudge hours the next one is hours away: show its time instead of a countdown
@@ -699,10 +698,44 @@ function movementTile() {
   return h('button', { type: 'button', class: 'tile static move-tile', 'aria-label': `${eyebrow} ${big} ${unit}. Reminder settings`, onclick: openReminderSheet },
     h('div', { class: 'tile-top' }, h('h2', {}, eyebrow), h('span', { class: 'well action', 'aria-hidden': 'true' }, PENCIL())),
     h('div', {}, h('span', { class: `num${big.length > 4 ? ' small' : ''}` }, big), unit ? h('span', { class: 'unit' }, unit) : null),
-    Ruler({ value: s.reminder.enabled && !paused && !later ? Math.min(sinceMove, s.reminder.intervalMin) : 0, max: s.reminder.intervalMin }),
+    nudgeDay(s.reminder, pending, paused),
     h('span', { class: 'tile-title link' }, hint));
 }
 
+
+const TICKS = 32;
+const hm = t => { const [a, b] = t.split(':').map(Number); return a * 60 + b; };
+
+/**
+ * Today's nudge hours as a row of ticks: a tall one at each nudge (sent, or coming at your interval from the
+ * next one), the gaps between them your interval. The day so far is lit, and nudges already sent stand out.
+ */
+function nudgeDay(rule, pending, paused) {
+  const now = new Date(), today = localDate(now);
+  const hours = rule.activeHours?.[now.getDay()];
+  const ticks = Array.from({ length: TICKS }, () => ({ peak: false, sent: false, past: false }));
+  if (rule.enabled && hours?.on && hm(hours.end) > hm(hours.start)) {
+    const start = hm(hours.start), span = hm(hours.end) - start;
+    const at = mins => Math.min(TICKS - 1, Math.max(0, Math.floor(((mins - start) / span) * TICKS)));
+    const minsOf = d => d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+    const nowMins = minsOf(now);
+    ticks.forEach((t, i) => { t.past = start + ((i + 0.5) / TICKS) * span <= nowMins; });
+    // Sent today
+    for (const e of R.snapshot().reminderEvents) {
+      if (!e.firedAt || localDate(new Date(e.firedAt)) !== today) continue;
+      const m = minsOf(new Date(e.firedAt));
+      if (m >= start && m <= start + span) Object.assign(ticks[at(m)], { peak: true, sent: true });
+    }
+    // Still to come: the next one, then one each interval until the hours end
+    const next = pending && !paused ? new Date(pending.scheduledFor) : null;
+    if (next && localDate(next) === today) {
+      for (let m = minsOf(next); m <= start + span; m += rule.intervalMin) if (m >= start) ticks[at(m)].peak = true;
+    }
+  }
+  const sent = ticks.filter(t => t.sent).length;
+  return h('div', { class: 'ruler nudge-day', role: 'img', 'aria-label': sent ? `${sent} ${sent === 1 ? 'nudge' : 'nudges'} so far today` : 'No nudges yet today' },
+    ticks.map(t => h('i', { class: [t.peak && 'peak', t.past && 'lit', t.sent && 'sent'].filter(Boolean).join(' ') })));
+}
 
 function routineTile(today) {
   const r = R.routines.onHome();

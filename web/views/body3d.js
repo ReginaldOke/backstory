@@ -21,10 +21,11 @@ export function webglAvailable() {
 
 /** markers: array of { regionId, side, intensity, modelPoint? }, mutated in place. */
 /**
+ * colourOf: a spot's colour from its pain, 0 to 10.
  * readOnly: for looking, not marking (the map of every spot so far). Taps then name the spot instead of
  * adding one, there are no chips, and a marker's `scale` and `label` (how often it was marked) are used.
  */
-export function Body3D({ markers, defaultIntensity = () => 5, onChange = () => {}, onAdd = () => {}, readOnly = false }) {
+export function Body3D({ markers, defaultIntensity = () => 5, onChange = () => {}, onAdd = () => {}, readOnly = false, colourOf = null }) {
   const canvas = h('canvas', { class: 'body3d-canvas', role: 'img', 'aria-label': '3D body. Drag to turn it, pinch to zoom, tap where it hurts.' });
   const label = h('div', { class: 'body3d-label', 'aria-live': 'polite' });
   const chips = h('div', { class: 'chips wrap center body3d-chips' });
@@ -39,6 +40,7 @@ export function Body3D({ markers, defaultIntensity = () => 5, onChange = () => {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(28, 1, 0.05, 40);
   camera.position.set(0, 1.05, -4.4); // start behind the figure: it's a back pain app
+  const START_DISTANCE = camera.position.distanceTo(new THREE.Vector3(0, 0.95, 0));
 
   const controls = new OrbitControls(camera, canvas);
   controls.target.set(0, 0.95, 0);
@@ -76,8 +78,9 @@ export function Body3D({ markers, defaultIntensity = () => 5, onChange = () => {
   // Glows add light on a dark page; on a light one that bleaches them white, so there they're painted on
   const light = () => document.documentElement.dataset.theme === 'light';
   const glowBlend = () => (light() ? THREE.NormalBlending : THREE.AdditiveBlending);
-  // Red, deeper the more it hurts; or a colour of its own where one's given
-  const markerColor = m => (m.color ? new THREE.Color(m.color) : new THREE.Color().setHSL(0.01, 1, 0.62 - m.intensity * 0.012));
+  // A colour of its own where one's given, else by how much it hurts (green to red), else red
+  const markerColor = m => (m.color ? new THREE.Color(m.color) : colourOf ? new THREE.Color(colourOf(m.intensity ?? 5))
+    : new THREE.Color().setHSL(0.01, 1, 0.62 - m.intensity * 0.012));
   const halo = haloTexture();
   function drawMarkers() {
     if (readOnly) return syncMarkers();
@@ -177,6 +180,9 @@ export function Body3D({ markers, defaultIntensity = () => 5, onChange = () => {
     const now = performance.now(), dt = Math.min(0.04, (now - lastStep) / 1000);
     lastStep = now;
     const blend = reduce ? 1 : 1 - Math.exp(-dt / 0.12);
+    // Zooming in keeps each spot about the same size on screen, so crowded spots spread apart rather than
+    // growing into one another
+    const zoom = Math.min(1, camera.position.distanceTo(controls.target) / START_DISTANCE);
     live = live.filter(s => {
       for (const k of ['a', 'r', 'y', 'sc', 'gl']) {
         const q = s[k];
@@ -184,8 +190,8 @@ export function Body3D({ markers, defaultIntensity = () => 5, onChange = () => {
         q.v += (K * (q.to - q.x) - C * q.v) * dt;
         q.x += q.v * dt;
       }
-      s.core.scale.setScalar(Math.max(0.001, s.sc.x));
-      s.glow.scale.setScalar(Math.max(0.001, s.gl.x));
+      s.core.scale.setScalar(Math.max(0.001, s.sc.x * zoom));
+      s.glow.scale.setScalar(Math.max(0.001, s.gl.x * zoom));
       s.core.position.set(s.r.x * Math.sin(s.a.x), s.y.x, s.r.x * Math.cos(s.a.x));
       s.glow.position.copy(s.core.position);
       s.core.material.color.lerp(s.color, blend);

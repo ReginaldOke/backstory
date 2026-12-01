@@ -413,6 +413,11 @@ body.in-flow #tabs { display: none; }
 .ruler i:nth-child(5n) { height: 12px; }
 .ruler i.lit { background: rgba(255, 255, 255, 0.85); }
 .ruler i.lit.alert { background: var(--red); box-shadow: 0 0 6px var(--red-glow); }
+/* Today's nudges: tall ticks where they fall, the day so far lit, the ones sent standing out */
+.nudge-day i:nth-child(5n) { height: 7px; }
+.nudge-day i.peak { height: 14px; }
+.nudge-day i.lit { background: rgba(255, 255, 255, 0.35); }
+.nudge-day i.sent { background: rgba(255, 255, 255, 0.9); }
 .seg-dots { display: flex; gap: 6px; }
 .seg-dots i { flex: 1; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); }
 .seg-dots i.on { background: #fff; }
@@ -1934,6 +1939,8 @@ html, body { overflow-x: clip; }
 [data-theme="light"] .detail-delete { color: #c4402f; }
 /* Light mode: the Move in ruler fills in the chart's walking teal rather than near-black */
 [data-theme="light"] .ruler i.lit { background: linear-gradient(180deg, #74d4c0, #4fb3a6); }
+[data-theme="light"] .ruler.nudge-day i.lit { background: rgba(0, 0, 0, 0.2); }
+[data-theme="light"] .ruler.nudge-day i.sent { background: linear-gradient(180deg, #74d4c0, #4fb3a6); }
 .import-clash { padding: 14px 16px; border-radius: 18px; background: var(--well); }
 .import-clash p { margin: 0; font-size: 14px; }
 .import-clash .segmented { align-self: flex-start; }

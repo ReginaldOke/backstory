@@ -7,23 +7,13 @@ import * as R from '../lib/repos.js';
 import { localDate, parseDate, addDays, daysBetween } from '../lib/dates.js';
 import { regionById } from '../lib/regions.js';
 import { Body3D, RegionList, webglAvailable } from './body3d.js';
+import { painColour } from '../lib/pain-colour.js';
 
 const PLAY_MS = 20000; // the longest a play-through takes, however many days
 const MIN_PITCH = 2; // the least room a day gets (a 1px bar and a 1px gap) before the days scroll instead
 const PITCH = MIN_PITCH; // a day's room while they scroll
 const PLAY_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z" fill="currentColor"/></svg>';
 const PAUSE_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/></svg>';
-
-// Pain on the diary's own scale, a smooth run of rich colours: the least it's ever hurt is green, through
-// gold and amber, to red for the most. The strip's days and the spots on the body share it.
-const RAMP = [[56, 180, 139], [217, 189, 74], [238, 139, 58], [229, 72, 77]];
-const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
-const hex = c => `#${c.map(v => v.toString(16).padStart(2, '0')).join('')}`;
-const relativeColour = (lo, hi) => p => {
-  const t = Math.max(0, Math.min(1, hi > lo ? (p - lo) / (hi - lo) : 0)) * (RAMP.length - 1);
-  const i = Math.min(RAMP.length - 2, Math.floor(t)), c = mix(RAMP[i], RAMP[i + 1], t - i);
-  return { light: hex(mix(c, [255, 255, 255], 0.22)), deep: hex(c) };
-};
 
 /** Every spot marked in a check-in, with its day. */
 function markedSpots() {
@@ -47,7 +37,8 @@ function spotsBetween(marked, from, to, step = false) {
     if (k != null) nth.set(m.regionId, k + 1);
     return {
       regionId: m.regionId, side: m.side, modelPoint: m.modelPoint ?? null, nth: k, intensity, count: 1,
-      scale: (step ? 0.8 + 0.06 * intensity : 0.9) * fit,
+      // A day's few spots show large; many at once shrink so they all show
+      scale: step ? (1.3 + 0.06 * intensity) * Math.max(0.6, fit) : 0.9 * fit,
       label: step ? `${name} · ${intensity}/10` : `${name} · ${intensity}/10 on ${fmt(date, { day: 'numeric', month: 'short' })}`,
     };
   });
@@ -85,8 +76,7 @@ export function openPainMap() {
     // A month to start with, or the next longest where there's no month
     let range = ranges.find(([v]) => v >= 30)?.[0] ?? ranges.at(-1)?.[0] ?? 7;
     // One scale for the days and the spots on the body, so the same pain is the same colour in both
-    const scores = [...painOn.values(), ...marked.map(x => x.m.intensity ?? 5)];
-    const colour = relativeColour(Math.min(...scores), Math.max(...scores));
+    const colour = painColour();
     let steps = [], at = -1, timer = 0;
     // Whether there are more days than room, so the strip scrolls, and how far apart the days sit
     let scrolls = false, pitch = PITCH;
