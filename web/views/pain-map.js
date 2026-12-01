@@ -33,29 +33,24 @@ function markedSpots() {
 }
 
 /**
- * The spots marked from `from` to `to`, grouped by place: one marker each, with how much. `step` (one day
- * or week of the strip) sizes them by how much it hurt; otherwise by how often, over the whole range.
+ * Every spot marked from `from` to `to`, one marker each, so every tap shows. `step` (one day of the strip)
+ * sizes them by how much it hurt; over a whole range they shrink as they add up, so none hides another.
  */
 function spotsBetween(marked, from, to, step = false) {
-  const groups = new Map();
-  for (const { m, date } of marked) {
-    if (date < from || date > to) continue;
-    // Taps close together on the same place count as one spot
-    const p = m.modelPoint, key = p ? `${m.regionId}|${Math.round(p.x / 0.06)}|${Math.round(p.y / 0.06)}|${Math.round(p.z / 0.06)}` : m.regionId;
-    const g = groups.get(key) ?? { regionId: m.regionId, side: m.side, modelPoint: p ?? null, n: 0, sum: 0 };
-    g.n++; g.sum += m.intensity ?? 5;
-    groups.set(key, g);
-  }
-  const list = [...groups.values()];
-  const most = Math.max(1, ...list.map(g => g.n));
-  // The more spots there are at once, the smaller each, so they all show rather than one blur
+  const list = marked.filter(x => x.date >= from && x.date <= to);
   const fit = Math.max(0.35, Math.min(1, Math.sqrt(8 / Math.max(1, list.length))));
-  return list.map(g => ({
-    regionId: g.regionId, side: g.side, modelPoint: g.modelPoint, intensity: g.sum / g.n,
-    scale: (step ? 0.8 + 0.06 * (g.sum / g.n) : 0.7 + 0.9 * (g.n / most)) * fit, count: g.n,
-    label: step ? `${regionById[g.regionId].displayName} · ${(g.sum / g.n).toFixed(0)}/10${g.n > 1 ? `, ${g.n} times` : ''}`
-      : `${regionById[g.regionId].displayName} · ${g.n} ${g.n === 1 ? 'time' : 'times'}, ${(g.sum / g.n).toFixed(0)}/10 on average`,
-  }));
+  // Spots saved without an exact place fan out around their area rather than stacking on one point
+  const nth = new Map();
+  return list.map(({ m, date }) => {
+    const intensity = m.intensity ?? 5, name = regionById[m.regionId].displayName;
+    const k = m.modelPoint ? null : (nth.get(m.regionId) ?? 0);
+    if (k != null) nth.set(m.regionId, k + 1);
+    return {
+      regionId: m.regionId, side: m.side, modelPoint: m.modelPoint ?? null, nth: k, intensity, count: 1,
+      scale: (step ? 0.8 + 0.06 * intensity : 0.9) * fit,
+      label: step ? `${name} · ${intensity}/10` : `${name} · ${intensity}/10 on ${fmt(date, { day: 'numeric', month: 'short' })}`,
+    };
+  });
 }
 
 /** The places marked most, as rows: name, how many times, average pain. */

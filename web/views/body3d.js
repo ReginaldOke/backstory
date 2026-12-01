@@ -135,7 +135,11 @@ export function Body3D({ markers, defaultIntensity = () => 5, onChange = () => {
     const wanted = [];
     for (const m of markers) {
       const p = m.modelPoint ? new THREE.Vector3(m.modelPoint.x, m.modelPoint.y, m.modelPoint.z) : anchorPoint(m.regionId);
-      if (p) wanted.push({ m, p, at: toCyl(p), color: markerColor(m) });
+      if (!p) continue;
+      const at = toCyl(p);
+      // Several spots with no exact place in one area: a small fan around it, so each shows
+      if (m.nth) { at.a += (((m.nth % 5) + 1) >> 1) * (m.nth % 2 ? 1 : -1) * 0.12; at.y += (Math.floor(m.nth / 5) % 4) * -0.035; }
+      wanted.push({ m, p, at, color: markerColor(m) });
     }
     const here = live.filter(s => !s.gone);
     const dist = (s, w) => w.p.distanceTo(new THREE.Vector3(s.r.x * Math.sin(s.a.x), s.y.x, s.r.x * Math.cos(s.a.x)));
