@@ -26,7 +26,7 @@ if (framed && !ownFrame) {
   throw new Error('Framed');
 }
 if (!framed && !globalThis.Capacitor?.isNativePlatform?.() && innerWidth >= 760 && matchMedia('(pointer: fine)').matches) {
-  location.replace('try.html');
+  location.replace(`try.html${location.hash}`);
   throw new Error('Showing the phone frame');
 }
 

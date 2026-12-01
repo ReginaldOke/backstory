@@ -73,6 +73,10 @@ export function Body3D({ markers, defaultIntensity = () => 5, onChange = () => {
   });
 
   // ---------- markers ----------
+  // Glows add light on a dark page; on a light one that bleaches them white, so there they're painted on
+  const glowBlend = () => (document.documentElement.dataset.theme === 'light' ? THREE.NormalBlending : THREE.AdditiveBlending);
+  // Red, deeper the more it hurts; or a colour of its own where one's given
+  const markerColor = m => (m.color ? new THREE.Color(m.color) : new THREE.Color().setHSL(0.01, 1, 0.62 - m.intensity * 0.012));
   const halo = haloTexture();
   function drawMarkers() {
     if (readOnly) return syncMarkers();
@@ -80,9 +84,9 @@ export function Body3D({ markers, defaultIntensity = () => 5, onChange = () => {
     for (const m of markers) {
       const p = m.modelPoint ? new THREE.Vector3(m.modelPoint.x, m.modelPoint.y, m.modelPoint.z) : anchorPoint(m.regionId);
       if (!p) continue;
-      const color = new THREE.Color().setHSL(0.01, 1, 0.62 - m.intensity * 0.012);
+      const color = markerColor(m);
       const core = new THREE.Mesh(new THREE.SphereGeometry(0.026, 20, 16), new THREE.MeshBasicMaterial({ color }));
-      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+      const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo, color, blending: glowBlend(), depthWrite: false, transparent: true }));
       glow.scale.setScalar((0.22 + m.intensity * 0.012) * (m.scale ?? 1));
       core.scale.setScalar(m.scale ? Math.sqrt(m.scale) : 1);
       core.userData.marker = m;
@@ -117,7 +121,7 @@ export function Body3D({ markers, defaultIntensity = () => 5, onChange = () => {
   };
   function newSpot(at, color) {
     const core = new THREE.Mesh(new THREE.SphereGeometry(0.026, 20, 16), new THREE.MeshBasicMaterial({ color }));
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo, color: color.clone(), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo, color: color.clone(), blending: glowBlend(), depthWrite: false, transparent: true }));
     core.scale.setScalar(0.001);
     glow.scale.setScalar(0.001);
     glow.userData.pulse = Math.random() * Math.PI * 2;
@@ -130,7 +134,7 @@ export function Body3D({ markers, defaultIntensity = () => 5, onChange = () => {
     const wanted = [];
     for (const m of markers) {
       const p = m.modelPoint ? new THREE.Vector3(m.modelPoint.x, m.modelPoint.y, m.modelPoint.z) : anchorPoint(m.regionId);
-      if (p) wanted.push({ m, p, at: toCyl(p), color: new THREE.Color().setHSL(0.01, 1, 0.62 - m.intensity * 0.012) });
+      if (p) wanted.push({ m, p, at: toCyl(p), color: markerColor(m) });
     }
     const here = live.filter(s => !s.gone);
     const dist = (s, w) => w.p.distanceTo(new THREE.Vector3(s.r.x * Math.sin(s.a.x), s.y.x, s.r.x * Math.cos(s.a.x)));

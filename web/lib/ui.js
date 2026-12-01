@@ -63,19 +63,25 @@ export function segmented(options, value, onChange, label) {
   return el;
 }
 
+/** The range value for everything since the first check-in. */
+export const ALL_TIME = 0;
+
 /**
  * The time ranges for this much history (in days): none for a week or less, then 1W and 2W (so every day
  * can be seen), adding 1M past two weeks, and longer ranges as the diary grows. Four at most: 1W and the
- * three longest. Used by Trends and the map of where it's hurt, so both offer the same choices.
+ * three longest, then all time. Used by Trends and the map of where it's hurt, so both offer the same choices.
  */
 export function chartRanges(span) {
   const all = [[7, '1W', 0], [14, '2W', 8], [30, '1M', 15], [90, '3M', 31], [180, '6M', 91], [365, '1Y', 181]];
   const fit = all.filter(([, , need]) => span >= need);
   const shown = fit.length > 4 ? [fit[0], ...fit.slice(-3)] : fit;
-  return shown.length > 1 ? shown : [];
+  return shown.length > 1 ? [...shown, [ALL_TIME, 'All']] : [];
 }
 
-const RANGE_WORDS = { 7: '1 week', 14: '2 weeks', 30: '1 month', 90: '3 months', 180: '6 months', 365: '1 year' };
+/** How many days a range covers: all time is every day since the first. */
+export const rangeDays = (range, span) => (range === ALL_TIME ? Math.max(1, span) : range);
+
+const RANGE_WORDS = { 7: '1 week', 14: '2 weeks', 30: '1 month', 90: '3 months', 180: '6 months', 365: '1 year', [ALL_TIME]: 'All time' };
 
 /**
  * Up to three ranges are buttons; past that, one quiet pill that opens the phone's own picker,

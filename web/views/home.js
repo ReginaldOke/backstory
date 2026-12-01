@@ -1,5 +1,5 @@
 // Dashboard: today's pain, trend, patterns, movement, routine, and sharing the diary with an AI chat.
-import { h, s as svgEl, sheet, toast, iconButton, chartRanges, rangePicker } from '../lib/ui.js';
+import { h, s as svgEl, sheet, toast, iconButton, chartRanges, rangePicker, rangeDays } from '../lib/ui.js';
 import * as R from '../lib/repos.js';
 import * as reminders from '../lib/reminders.js';
 import { shareDiary, copyDiary } from '../lib/ai.js';
@@ -66,6 +66,8 @@ export function HomeView(ctx) {
   const sections = h('div', { class: 'home-sections' });
   const root = h('div', { class: 'view home' }, head, notices.el, sections);
   moveTilesUp();
+  // #/?open=where opens straight onto where it hurt
+  if (ctx.params.get('open') === 'where' && R.snapshot().painMarkers.length) setTimeout(openPainMap, 600);
   let dragging = false;
   dragHandles(sections, {
     hold: true,
@@ -289,11 +291,12 @@ function trendCard(today) {
   if (!ranges.some(([v]) => v === ui.range)) ui.range = ranges.at(-1)?.[0] ?? 7;
   // Until there's a full range of history, the range starts at the first check-in, so early data sits
   // on the left with the coming days still empty on the right
-  const start = [addDays(today, 1 - ui.range), first].sort()[1];
-  const dates = Array.from({ length: ui.range }, (_, i) => addDays(start, i));
+  const length = rangeDays(ui.range, span);
+  const start = [addDays(today, 1 - length), first].sort()[1];
+  const dates = Array.from({ length }, (_, i) => addDays(start, i));
   const entries = dates.map(d => (d <= today ? R.checkins.entryFor(d) : null));
   const days = dates.map((date, i) => ({ date, logged: !!entries[i] }));
-  const { mainStressor, topHelper } = quickSummary(R.snapshot(), R.factors.all(), today, ui.range);
+  const { mainStressor, topHelper } = quickSummary(R.snapshot(), R.factors.all(), today, length);
 
   // Pain on its 0–10 scale; each factor scaled to its own busiest day in the range, so shapes compare
   const series = [{
@@ -416,7 +419,7 @@ function trendCard(today) {
         rangeControl(ranges))),
     // The lines draw in when Home opens or the range changes, not on every quiet redraw
     TrendChart({
-      animate: ui.drawn !== ui.range && !!(ui.drawn = ui.range), days, series: shownSeries, hidden: hiddenLines(),
+      animate: ui.drawn !== ui.range && (ui.drawn = ui.range, true), days, series: shownSeries, hidden: hiddenLines(),
       focus: dates.indexOf(today), fadeLeft: start > first, marks, routineDays,
       onMark: m => openChangeSheet(marks, m?.date),
       onToggle: key => { toggleHidden(key); rerender(); },
@@ -539,7 +542,7 @@ function patternsCard(today) {
   const data = R.snapshot();
   const factors = R.factors.all();
   // The heading, with a small way into every spot you've marked, on the 3D body
-  const mapBtn = data.painMarkers?.length ? h('button', { type: 'button', class: 'well action pain-map-btn', 'aria-label': 'Every spot you’ve marked, on the body', title: 'Where it’s hurt', onclick: openPainMap }) : null;
+  const mapBtn = data.painMarkers?.length ? h('button', { type: 'button', class: 'well action pain-map-btn', 'aria-label': 'Every spot you’ve marked, on the body', title: 'Where it hurt', onclick: openPainMap }) : null;
   if (mapBtn) mapBtn.innerHTML = BODY_ICON;
   const head = h('div', { class: 'pat-title' }, h('h2', {}, 'Patterns'), mapBtn);
 
@@ -580,7 +583,8 @@ function patternsCard(today) {
   }
 
   const shown = rows;
-  const allEarly = rows.every(a => a.early);
+  // A word of caution in the first five days only; after that the bars speak for themselves
+  const allEarly = data.dailyEntries.length <= 5 && rows.every(a => a.early);
   const scale = Math.max(2, ...shown.map(a => Math.abs(a.delta)));
   // Up top: patterns that cleared the bar, each with a tiny sketch of its chart and its own page: what
   // comes before flares, delays, combinations, and pain since a routine started. Without any, the longest
@@ -595,8 +599,8 @@ function patternsCard(today) {
   const above = leads.length || warn;
   return h('section', { class: 'card glass patterns' },
     above ? h('div', { class: 'findings' }, head, warn, leads.map(findingRow),
-      found.length > 3 ? h('a', { class: 'all-patterns', href: '#/patterns' }, `All ${found.length} patterns`, h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')) : null) : null,
-    h('div', { class: 'pat-head' }, above ? h('span', {}) : head,
+      found.length > 3 ? h('a', { class: 'all-patterns', href: '#/patterns' }, `All ${found.length} patterns`, h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')) : null) : head,
+    h('div', { class: 'pat-head' }, h('span', {}),
       h('span', { class: 'pat-axis', 'aria-hidden': 'true' }, h('small', {}, '← Less pain'), h('small', {}, 'More pain →'))),
     h('div', { class: 'pat-list' }, shown.map(a => patRow(a, (a.delta ?? 0) / scale))),
     allEarly ? h('p', { class: 'hint pat-note' }, 'Only a few days so far, so these could change.') : null);
@@ -619,7 +623,7 @@ function headsUp(factors, data, today) {
   return h('div', { class: 'heads-up' },
     h('a', { class: 'finding', href: `#/factor/${f.id}` },
       h('i', { class: 'finding-dot bad', 'aria-hidden': 'true' }),
-      h('span', { class: 'grow' }, h('span', { class: 'finding-title' }, risk.amount === false ? `${f.name} two days running` : `More ${midName(f.name)} than usual`), h('small', {}, 'It’s gone with more pain before.')),
+      h('span', { class: 'grow' }, h('span', { class: 'finding-title' }, `${f.name} is linked to more back pain`), h('small', {}, risk.amount === false ? 'You’ve done it the last two days.' : 'You’ve had more than usual the last two days.')),
       h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')),
     nudge ? h('button', { type: 'button', class: 'btn small glass', onclick: openReminderSheet }, 'Turn on move nudges') : null);
 }

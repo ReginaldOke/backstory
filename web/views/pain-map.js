@@ -1,16 +1,26 @@
 // Every spot marked on the body over a range (the same ranges as Trends), on the 3D figure: brighter and
-// bigger where it's hurt more often and more. A strip under the body, a day each (a week each over longer
-// ranges), scrubs through it or plays it, so you can watch the pain move. Opened from the small body in Patterns.
-import { h, sheet, vibrate, chartRanges, rangePicker } from '../lib/ui.js';
+// bigger where it's hurt more often and more. A strip under the body, a bar a day tinted by that day's
+// pain, scrubs through it or plays it, so you can watch the pain move. When the days don't all fit, they
+// scroll under a marker in the middle. Opened from the small body in Patterns.
+import { h, sheet, vibrate, chartRanges, rangePicker, rangeDays, ALL_TIME } from '../lib/ui.js';
 import * as R from '../lib/repos.js';
 import { localDate, parseDate, addDays, daysBetween } from '../lib/dates.js';
 import { regionById } from '../lib/regions.js';
 import { Body3D, RegionList, webglAvailable } from './body3d.js';
-import { painColour } from './calendar.js';
 
-const STEP_MS = 700; // each day (or week) while playing
+const PLAY_MS = 20000; // the longest a play-through takes, however many days
+const MIN_PITCH = 2; // the least room a day gets (a 1px bar and a 1px gap) before the days scroll instead
+const PITCH = MIN_PITCH; // a day's room while they scroll
 const PLAY_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z" fill="currentColor"/></svg>';
 const PAUSE_ICON = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><rect x="6.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/></svg>';
+
+// Pain on the diary's own scale, in four clean bands: the least it's ever hurt is teal, then yellow and
+// orange, to red for the most. The strip's days and the spots on the body share it.
+const SCALE = [['#74d4c0', '#3f9f92'], ['#f3d46e', '#d9ac4f'], ['#f3a46e', '#d9784f'], ['#f4807a', '#d8505f']];
+const relativeColour = (lo, hi) => p => {
+  const [light, deep] = SCALE[Math.min(SCALE.length - 1, Math.floor((hi > lo ? (p - lo) / (hi - lo) : 0) * SCALE.length))];
+  return { light, deep };
+};
 
 /** Every spot marked in a check-in, with its day. */
 function markedSpots() {
@@ -55,16 +65,13 @@ function topPlaces(spots) {
   return [...by.values()].sort((a, b) => b.n - a.n).slice(0, 5);
 }
 
-const PAST = { 7: 'Past week', 14: 'Past 2 weeks', 30: 'Past month', 90: 'Past 3 months', 180: 'Past 6 months', 365: 'Past year' };
+const PAST = { 7: 'Past week', 14: 'Past 2 weeks', 30: 'Past month', 90: 'Past 3 months', 180: 'Past 6 months', 365: 'Past year', [ALL_TIME]: 'All time' };
 const fmt = (d, o) => parseDate(d).toLocaleDateString(undefined, o);
 
-/** The strip's steps for a range: a day each up to a month, a week each (ending today) past that. */
-function stepsFor(range, first, today) {
-  const start = [addDays(today, 1 - range), first].sort()[1];
-  if (range <= 31) return Array.from({ length: daysBetween(start, today) + 1 }, (_, i) => { const d = addDays(start, i); return { from: d, to: d }; });
-  const out = [];
-  for (let to = today; to >= start; to = addDays(to, -7)) out.unshift({ from: [addDays(to, -6), start].sort()[1], to });
-  return out;
+/** The strip's days for a range, ending today. */
+function daysFor(range, first, today) {
+  const start = [addDays(today, 1 - rangeDays(range, daysBetween(first, today) + 1)), first].sort()[1];
+  return Array.from({ length: daysBetween(start, today) + 1 }, (_, i) => addDays(start, i));
 }
 
 export function openPainMap() {
@@ -75,9 +82,14 @@ export function openPainMap() {
     const marked = markedSpots();
     const painOn = new Map(entries.filter(e => e.painScore != null).map(e => [e.date, e.painScore]));
     const ranges = chartRanges(daysBetween(first, today) + 1);
-    // A month to start with, where there's that much
-    let range = ranges.some(([v]) => v === 30) ? 30 : ranges.at(-1)?.[0] ?? 7;
+    // A month to start with, or the next longest where there's no month
+    let range = ranges.find(([v]) => v >= 30)?.[0] ?? ranges.at(-1)?.[0] ?? 7;
+    // Days by their pain against every check-in; spots on the body by theirs against every spot marked
+    const colour = relativeColour(Math.min(...painOn.values()), Math.max(...painOn.values()));
+    const spotColour = relativeColour(Math.min(...marked.map(x => x.m.intensity ?? 5)), Math.max(...marked.map(x => x.m.intensity ?? 5)));
     let steps = [], at = -1, timer = 0;
+    // Whether there are more days than room, so the strip scrolls, and how far apart the days sit
+    let scrolls = false, pitch = PITCH;
 
     const markers = [];
     const body = webglAvailable() ? Body3D({ markers, readOnly: true }) : RegionList({ markers });
@@ -90,70 +102,93 @@ export function openPainMap() {
     const ticks = h('div', { class: 'pm-ticks' });
     const strip = h('div', { class: 'pm-strip', role: 'slider', tabindex: 0, 'aria-label': 'Day' }, ticks, thumb);
 
-    const painIn = st => {
-      const xs = [];
-      for (let d = st.from; d <= st.to; d = addDays(d, 1)) if (painOn.has(d)) xs.push(painOn.get(d));
-      return xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null;
-    };
-    const weekly = () => range > 31;
-    const stepName = st => (weekly()
-      ? `${fmt(st.from, { day: 'numeric', month: st.from.slice(5, 7) === st.to.slice(5, 7) ? undefined : 'short' })}–${fmt(st.to, { day: 'numeric', month: 'short' })}`
-      : fmt(st.from, { weekday: 'short', day: 'numeric', month: 'short' }));
+    const dayName = st => fmt(st.date, { weekday: 'short', day: 'numeric', month: 'short', year: st.date.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric' });
 
-    /** One tick per step, tinted by its pain as the calendar's days are. */
+    /** One bar a day, coloured by its pain. */
     function build() {
-      steps = stepsFor(range, first, today).map(st => ({ ...st, pain: painIn(st) }));
+      steps = daysFor(range, first, today).map(date => ({ date, pain: painOn.get(date) ?? null }));
       at = -1;
-      strip.setAttribute('aria-label', weekly() ? 'Week' : 'Day');
       strip.setAttribute('aria-valuemin', '1');
       strip.setAttribute('aria-valuemax', String(steps.length));
-      strip.style.setProperty('--gap', steps.length > 40 ? '1px' : '2px');
       ticks.replaceChildren(...steps.map(st => {
-        const c = st.pain != null ? painColour(Math.round(st.pain)) : null;
+        const c = st.pain != null ? colour(st.pain) : null;
         return h('span', { class: `pm-tick${c ? ' logged' : ''}`, style: c ? `--dot:${c.light};--dot2:${c.deep}` : null });
       }));
       play.disabled = !steps.some(st => st.pain != null);
+      layout();
+    }
+
+    /** Spreads the days across the strip; past a pixel or two each, they scroll, showing the latest first. */
+    function layout() {
+      const w = strip.clientWidth;
+      if (!w || !steps.length) return;
+      scrolls = steps.length * MIN_PITCH > w;
+      pitch = scrolls ? PITCH : w / steps.length;
+      strip.classList.toggle('scrolls', scrolls);
+      // The bars thin out as the days add up, down to a pixel each
+      const gap = pitch >= 8 ? 2 : 1;
+      ticks.style.setProperty('--pitch', `${pitch}px`);
+      ticks.style.setProperty('--bar', `${Math.max(1, pitch - gap)}px`);
+      thumb.style.width = `${Math.max(10, pitch - gap + 4)}px`;
+      if (scrolls) ticks.scrollLeft = at >= 0 ? (at + 0.5) * pitch - w / 2 : ticks.scrollWidth;
+      edges();
+      if (at >= 0) place(xOf(at));
+      lift(at >= 0 ? xOf(at) : null);
     }
 
     function show() {
       const st = steps[at];
-      const spots = st ? spotsBetween(marked, st.from, st.to, true) : spotsBetween(marked, steps[0]?.from ?? today, today);
-      body.showMarkers(spots);
+      const spots = st ? spotsBetween(marked, st.date, st.date, true) : spotsBetween(marked, steps[0]?.date ?? today, today);
+      body.showMarkers(spots.map(sp => ({ ...sp, color: spotColour(sp.intensity).light })));
       strip.classList.toggle('picking', !!st);
       if (st) strip.setAttribute('aria-valuenow', String(at + 1));
       else strip.removeAttribute('aria-valuenow');
-      strip.setAttribute('aria-valuetext', st ? stepName(st) : PAST[range]);
+      strip.setAttribute('aria-valuetext', st ? dayName(st) : PAST[range]);
       if (st) {
-        const c = painColour(Math.round(st.pain ?? 0));
-        // A step without a check-in: a plain thumb that shows on light and dark alike
-        thumb.style.setProperty('--dot', st.pain != null ? c.light : 'var(--ink-3)');
-        thumb.style.setProperty('--dot2', st.pain != null ? c.deep : 'var(--ink-3)');
+        const c = st.pain != null ? colour(st.pain) : null;
+        // A day without a check-in: a plain thumb that shows on light and dark alike
+        thumb.style.setProperty('--dot', c ? c.light : 'var(--ink-3)');
+        thumb.style.setProperty('--dot2', c ? c.deep : 'var(--ink-3)');
       }
       when.replaceChildren(...(st
-        ? [h('strong', {}, stepName(st)), st.pain == null ? ' · No check-in' : weekly() ? ` · Pain ${st.pain.toFixed(1)} on average` : ` · Pain ${st.pain}`]
+        ? [h('strong', {}, dayName(st)), st.pain == null ? ' · No check-in' : ` · Pain ${st.pain}`]
         : [PAST[range]]));
-      if (st && !weekly()) {
+      if (st) {
         list.replaceChildren(...(spots.length ? [...spots].sort((a, b) => b.intensity - a.intensity).map(s => h('div', { class: 'pain-map-row' },
           h('span', { class: 'grow' }, regionById[s.regionId].displayName), h('strong', {}, `${s.intensity.toFixed(0)}`))) : st.pain != null ? [h('p', { class: 'muted' }, 'No spots marked this day.')] : []));
       } else {
         const top = topPlaces(spots);
         list.replaceChildren(...(top.length ? top.map(x => h('div', { class: 'pain-map-row' },
-          h('span', { class: 'grow' }, x.name), h('span', { class: 'muted' }, `${x.n} ${x.n === 1 ? 'time' : 'times'}`), h('strong', {}, `${(x.sum / x.n).toFixed(1)}`))) : [h('p', { class: 'muted' }, st ? 'No spots marked this week.' : 'No spots marked in this time.')]));
+          h('span', { class: 'grow' }, x.name), h('span', { class: 'muted' }, `${x.n} ${x.n === 1 ? 'time' : 'times'}`), h('strong', {}, `${(x.sum / x.n).toFixed(1)}`))) : [h('p', { class: 'muted' }, 'No spots marked in this time.')]));
       }
     }
 
-    // The thumb: glides to its step, or follows the finger exactly while sliding. The ticks near it lift.
-    const centre = i => { const t = ticks.children[i]; return t ? t.offsetLeft + t.offsetWidth / 2 : 0; };
+    // Where a day's bar sits across the strip, after any scrolling
+    const xOf = i => (i + 0.5) * pitch - (scrolls ? ticks.scrollLeft : 0);
+    const nearest = x => Math.max(0, Math.min(steps.length - 1, Math.floor((x + (scrolls ? ticks.scrollLeft : 0)) / pitch)));
+    // The bars near the thumb grow. Only those near it are touched, as there can be hundreds
+    let lifted = [];
+    function lift(x) {
+      for (const t of lifted) t.style.removeProperty('--lift');
+      lifted = [];
+      if (x == null) return;
+      const near = nearest(x), reach = Math.max(4, Math.ceil(42 / pitch));
+      for (let i = Math.max(0, near - reach); i <= Math.min(steps.length - 1, near + reach); i++) {
+        const k = Math.max(0, 1 - Math.abs(xOf(i) - x) / (Math.max(pitch, 12) * 3.5));
+        const t = ticks.children[i];
+        t.style.setProperty('--lift', (k * k).toFixed(3));
+        lifted.push(t);
+      }
+    }
+    // The thumb glides to its day, or follows the finger exactly while sliding
     function place(x, follow = false) {
       strip.classList.toggle('sliding', follow);
-      // As wide as a tick and a little more, so a week's wide tick sits inside it as a day's thin one does
-      thumb.style.width = `${Math.max(10, (ticks.children[0]?.offsetWidth ?? 0) + 4)}px`;
       thumb.style.transform = `translateX(${x}px) translateX(-50%)`;
-      const pitch = steps.length > 1 ? centre(1) - centre(0) : 10;
-      [...ticks.children].forEach((t, i) => {
-        const lift = Math.max(0, 1 - Math.abs(centre(i) - x) / (pitch * 3.5));
-        t.style.setProperty('--lift', (lift * lift).toFixed(3));
-      });
+    }
+    // A soft fade on whichever side has more days off the edge
+    function edges() {
+      strip.classList.toggle('more-left', scrolls && ticks.scrollLeft > 1);
+      strip.classList.toggle('more-right', scrolls && ticks.scrollLeft < ticks.scrollWidth - ticks.clientWidth - 1);
     }
 
     function pick(i, follow = null) {
@@ -162,19 +197,25 @@ export function openPainMap() {
         vibrate(3);
         show();
       }
-      place(follow ?? centre(i), follow != null);
+      // Playing or stepping to a day off the edge brings it into view
+      const w = strip.clientWidth;
+      if (scrolls && follow == null && (xOf(i) < 24 || xOf(i) > w - 24)) ticks.scrollLeft = (i + 0.5) * pitch - w / 2;
+      place(follow ?? xOf(i), follow != null);
+      lift(follow ?? xOf(i));
     }
 
-    // Playing: one step after another from the start (or after the one picked), then it rests on the last
+    // Playing: one day after another from the start (or after the one picked), then it rests on the last.
+    // However many days, it takes no more than PLAY_MS
     function start() {
       const run = steps.map((st, i) => (st.pain != null ? i : -1)).filter(i => i >= 0);
       if (!run.length) return;
       let k = Math.max(0, run.findIndex(i => i > at));
       if (at >= run.at(-1)) k = 0;
+      const wait = Math.max(140, Math.min(700, PLAY_MS / (run.length - k)));
       const step = () => {
         if (!strip.isConnected || k >= run.length) return stop();
         pick(run[k++]);
-        timer = setTimeout(step, STEP_MS);
+        timer = setTimeout(step, wait);
       };
       play.innerHTML = PAUSE_ICON;
       play.setAttribute('aria-label', 'Pause');
@@ -189,42 +230,63 @@ export function openPainMap() {
 
     function clear() {
       at = -1;
-      [...ticks.children].forEach(t => t.style.setProperty('--lift', '0'));
+      lift(null);
       show();
     }
 
-    // Sliding: press and slide along the strip. A tap on the step already showing goes back to the whole range
-    const nearest = x => {
-      let best = 0;
-      for (let i = 0; i < steps.length; i++) if (Math.abs(centre(i) - x) < Math.abs(centre(best) - x)) best = i;
-      return best;
-    };
     const xIn = e => {
-      const r = ticks.getBoundingClientRect();
-      return Math.max(centre(0), Math.min(centre(steps.length - 1), e.clientX - r.left));
+      const x = e.clientX - strip.getBoundingClientRect().left;
+      return scrolls ? Math.max(0, Math.min(strip.clientWidth, x)) : Math.max(xOf(0), Math.min(xOf(steps.length - 1), x));
     };
-    let press = null;
+
+    // A trackpad or wheel scrolls the days; the thumb stays on its day
+    ticks.addEventListener('scroll', () => {
+      edges();
+      if (press || at < 0) return;
+      place(xOf(at));
+      lift(xOf(at));
+    }, { passive: true });
+
+    // Sliding: press and slide along the strip. A tap on the day already showing goes back to the whole
+    // range. Where the days scroll, holding near either edge carries the strip along, faster the closer
+    const EDGE = 28;
+    let press = null, carry = 0;
+    function carryAlong() {
+      carry = 0;
+      if (!press || !scrolls) return;
+      const w = strip.clientWidth, x = press.last;
+      const push = x < EDGE ? -(EDGE - x) : x > w - EDGE ? x - (w - EDGE) : 0;
+      if (!push) return;
+      ticks.scrollLeft += push * 0.6;
+      edges();
+      pick(nearest(x), x);
+      carry = requestAnimationFrame(carryAlong);
+    }
     strip.addEventListener('pointerdown', e => {
       if (!steps.length) return;
       stop();
       strip.setPointerCapture(e.pointerId);
-      press = { x: e.clientX, was: at, moved: false };
       const x = xIn(e);
+      press = { x: e.clientX, at0: at, moved: false, last: x };
       pick(nearest(x), x);
+      if (!carry) carry = requestAnimationFrame(carryAlong);
     });
     strip.addEventListener('pointermove', e => {
       if (!press) return;
       if (Math.abs(e.clientX - press.x) > 6) press.moved = true;
       const x = xIn(e);
+      press.last = x;
       pick(nearest(x), x);
+      if (!carry) carry = requestAnimationFrame(carryAlong);
     });
     strip.addEventListener('pointerup', () => {
       if (!press) return;
-      if (!press.moved && press.was >= 0 && press.was === at) clear();
-      else place(centre(at));
+      const p = press;
       press = null;
+      if (!p.moved && p.at0 >= 0 && p.at0 === at) clear();
+      else place(xOf(at));
     });
-    strip.addEventListener('pointercancel', () => { if (press && at >= 0) place(centre(at)); press = null; });
+    strip.addEventListener('pointercancel', () => { if (press && at >= 0) place(xOf(at)); press = null; });
     strip.addEventListener('keydown', e => {
       const last = steps.length - 1;
       const to = { ArrowRight: at + 1, ArrowUp: at + 1, ArrowLeft: at < 0 ? last : at - 1, ArrowDown: at < 0 ? last : at - 1, Home: 0, End: last }[e.key];
@@ -234,8 +296,8 @@ export function openPainMap() {
       pick(Math.max(0, Math.min(last, to)));
     });
 
-    // Turning the phone moves the ticks, so the thumb follows
-    new ResizeObserver(() => { if (at >= 0 && !press) place(centre(at)); }).observe(ticks);
+    // Turning the phone changes the room, so the days lay out again
+    new ResizeObserver(() => { if (!press) layout(); }).observe(strip);
 
     const picker = h('div', { class: 'pm-range' });
     const drawPicker = () => picker.replaceChildren(rangePicker(ranges, range, v => {
@@ -249,7 +311,7 @@ export function openPainMap() {
     build();
     show();
     return h('div', { class: 'stack pain-map' },
-      h('div', { class: 'row between' }, h('h2', {}, 'Where it’s hurt'), picker),
+      h('div', { class: 'row between' }, h('h2', {}, 'Where it hurt'), picker),
       stage,
       h('div', { class: 'pm-time' }, play, strip),
       when,
