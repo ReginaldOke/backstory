@@ -47,7 +47,7 @@ export function RoutinesView() {
   });
   return h('div', { class: 'view' },
     h('header', { class: 'top-bar' }, h('h1', {}, 'Routines')),
-    R.routines.all().length ? null : h('p', { class: 'muted' }, 'Keep your gym, stretching or calisthenics routines here. Tick one off in your check-in, or open it to log your sets.'),
+    R.routines.all().length ? null : h('p', { class: 'muted' }, 'Add your gym, stretching or calisthenics routines here.'),
     cards,
     // Making one and finding one, side by side as a matching pair
     h('div', { class: 'routine-ctas' },
@@ -1175,7 +1175,7 @@ export function RoutineView(ctx) {
   paintTimes();
 
   const play = h('button', {
-    type: 'button', class: 'icon-btn glass play-btn', 'aria-label': 'Follow along, one move at a time', title: 'Follow along',
+    type: 'button', class: 'icon-btn glass play-btn', 'aria-label': 'Play this routine', title: 'Play',
     onclick: () => {
       if (!s.items.some(it => it.name.trim())) return toast('Add a move first');
       if (!s.id) { const saved = saveDraftRoutine(); if (!saved) return; }

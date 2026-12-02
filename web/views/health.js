@@ -58,7 +58,7 @@ function nativeCard(render) {
   const on = R.settings().healthSync;
   return h('section', { class: 'card glass stack' },
     h('h2', {}, on ? 'Connected' : 'Connect Apple Health'),
-    h('p', { class: 'hint' }, on ? 'Steps and sleep' : 'Reads your steps and sleep to line them up with your pain.'),
+    h('p', { class: 'hint' }, on ? 'Steps and sleep' : 'Bring in steps and sleep'),
     h('button', {
       type: 'button', class: 'btn primary', onclick: async e => {
         e.currentTarget.disabled = true;
@@ -100,7 +100,7 @@ const vsText = (date, key) => {
 /** What's come in: last night's sleep and the latest day's steps, each with its weekly average. */
 function status() {
   const days = R.health.all();
-  if (!days.length) return isNative ? null : h('p', { class: 'muted' }, 'See how your steps and sleep line up with your pain. Everything stays on this device.');
+  if (!days.length) return isNative ? null : h('p', { class: 'muted' }, 'Bring in your steps and sleep from Apple Health. They stay on this phone.');
   const latest = key => days.filter(d => d[key] != null).at(-1);
   const weekAvg = key => {
     const last = days.filter(d => d[key] != null).slice(-7);

@@ -92,7 +92,7 @@ export function SetupView(ctx) {
           ? 'Pick the ones you want to track. Hold a card to move, rename or delete it.'
           : 'Pick the ones you do. Hold a card to move, rename or delete it.'),
         list,
-        id === 'stressors' && !editing ? h('a', { class: 'hint safety-link', href: '#/help' }, 'This app tracks patterns; it doesn’t diagnose. See warning signs that need a doctor ›') : null);
+        id === 'stressors' && !editing ? h('a', { class: 'hint safety-link', href: '#/help' }, 'Back Story can’t diagnose anything. See warning signs that need a doctor ›') : null);
     }
     // reminders
     const s = R.settings();

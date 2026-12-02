@@ -563,7 +563,7 @@ function patternsCard(today) {
   if (!data.dailyEntries.length) {
     return h('section', { class: 'card glass patterns' }, head,
       h('div', { class: 'pat-list ghost', 'aria-hidden': 'true' }, [0.55, -0.4, 0.22].map(w => patRow(null, w))),
-      h('p', { class: 'hint' }, 'Check in to start seeing what moves your pain.'));
+      h('p', { class: 'hint' }, 'Check in to see what makes your pain better or worse.'));
   }
 
   // Whatever goes most with pain: the three biggest rises, then the three biggest falls, by the same
@@ -781,7 +781,7 @@ function aiTile() {
   return h('button', { type: 'button', class: 'tile static ai-tile', onclick: openShareSheet },
     h('div', { class: 'ai-text' },
       h('h2', {}, 'Analyse your data with AI'),
-      h('span', { class: 'hint' }, 'Export your diary to an AI chat to spot trends and see what lines up with your pain.')),
+      h('span', { class: 'hint' }, 'Share your data with AI to spot trends and see what lines up with your pain.')),
     h('span', { class: 'well action', 'aria-hidden': 'true' }, '✳︎'));
 }
 
