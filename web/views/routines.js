@@ -663,10 +663,14 @@ function progressView(session, past) {
 const WATCH = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="4"/><path d="M10.5 9.5v5l4.2-2.5z" fill="currentColor"/></svg>';
 // A move's boxes and sets: reps plus up to four more boxes, and up to ten sets
 const MAX_BOXES = 5, MAX_SETS = 10, SEP = ' · ';
-const MIC = '<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>';
-const REPEAT = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>';
+const MIC = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="12.5" rx="4"/><path d="M4.5 11a7.5 7.5 0 0 0 15 0M12 18.5V22"/></svg>';
+const REPEAT = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>';
+// Plus and minus drawn on the repeat icon's grid, so they match it in size and weight
+const PLUS = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 4.5v15M4.5 12h15"/></svg>';
+const MINUS = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4.5 12h15"/></svg>';
+const withIcon = (el, svgText) => { el.innerHTML = svgText; return el; };
 const PLAY = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg>';
-const INFO = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.2"/><circle cx="12" cy="7.8" r=".6" fill="currentColor"/></svg>';
+const INFO = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.2"/><circle cx="12" cy="7.8" r=".9" fill="currentColor"/></svg>';
 // Emoji offered when changing a routine's own; any other can be typed in the box after them
 const ROUTINE_EMOJI = ['🧘', '🤸', '🏋️', '💪', '🛡️', '🎯', '🦵', '🚶', '🏊', '☯️', '🪷', '🌬️', '🌿'];
 
@@ -836,7 +840,8 @@ export function RoutineView(ctx) {
     const plus = h('button', {
       type: 'button', class: 'extra-add', 'aria-label': `Add another box for ${it.name || 'this move'}`, title: 'Add a box',
       onclick: () => { cols++; it.extraDose = undefined; paintMove(); main.querySelectorAll('.extra-input')[cols - 1]?.focus(); },
-    }, '+');
+    });
+    plus.innerHTML = PLUS;
     const main = h('div', { class: 'log-line' });
     // Each set is named by its wording, numbered from the second time that wording comes up in the move:
     // "Plank", "Side plank", "Plank (2)". A set on the move's own name follows it when it's renamed
@@ -869,10 +874,11 @@ export function RoutineView(ctx) {
         // different variation that time, or a recording dropped in from the timer)
         setLabel(x, j),
         h('span', { class: 'log-tools' },
-          h('button', {
+          // Drawn like the repeat and + beside it, so they sit at one size
+          withIcon(h('button', {
             type: 'button', class: 'extra-add set-remove', 'aria-label': `Remove set ${j + 2} of ${it.name}`, title: 'Remove this set',
             onclick: () => { it.rows.splice(j, 1); s.touched = true; vibrate(6); paintMove(); },
-          }, '−'),
+          }), MINUS),
           h('span', { class: 'extra-add ghost', 'aria-hidden': 'true' })),
         fields(x, j + 1)))));
       arrive(it, main);

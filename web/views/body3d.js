@@ -46,8 +46,13 @@ export function Body3D({ markers, defaultIntensity = () => 5, onChange = () => {
   controls.target.set(0, 0.95, 0);
   Object.assign(controls, {
     enablePan: false, enableDamping: true, dampingFactor: 0.08, rotateSpeed: 0.9, zoomSpeed: 0.9,
-    minDistance: 1.3, maxDistance: 6, minPolarAngle: Math.PI * 0.22, maxPolarAngle: Math.PI * 0.78, zoomToCursor: true,
+    // Zooming keeps the body in the middle, wherever the fingers are
+    minDistance: 1.1, maxDistance: 6, minPolarAngle: Math.PI * 0.22, maxPolarAngle: Math.PI * 0.78, zoomToCursor: false,
   });
+  // On iPhone a two-finger gesture can be taken by the page or the sheet scrolling under it; on the
+  // body, every touch is the body's
+  canvas.addEventListener('touchmove', e => e.preventDefault(), { passive: false });
+  for (const g of ['gesturestart', 'gesturechange']) canvas.addEventListener(g, e => e.preventDefault());
 
   scene.add(new THREE.HemisphereLight(0xffffff, 0x1a1a1c, 1.4));
   const key = new THREE.DirectionalLight(0xffffff, 1.4);
@@ -243,8 +248,15 @@ export function Body3D({ markers, defaultIntensity = () => 5, onChange = () => {
   // ---------- tapping ----------
   const raycaster = new THREE.Raycaster();
   let down = null;
-  canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+  // A pinch is never a tap, even when one finger lifts without moving
+  const fingers = new Set();
+  canvas.addEventListener('pointerdown', e => {
+    fingers.add(e.pointerId);
+    down = fingers.size > 1 ? null : { x: e.clientX, y: e.clientY, t: performance.now() };
+  });
+  for (const end of ['pointercancel', 'pointerleave']) canvas.addEventListener(end, e => { fingers.delete(e.pointerId); if (end === 'pointercancel') down = null; });
   canvas.addEventListener('pointerup', e => {
+    fingers.delete(e.pointerId);
     if (!down || !ready) return;
     const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
     const quick = performance.now() - down.t < 450;
@@ -255,10 +267,11 @@ export function Body3D({ markers, defaultIntensity = () => 5, onChange = () => {
   function pick(e) {
     const r = canvas.getBoundingClientRect();
     raycaster.setFromCamera(new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1), camera);
-    // Just looking: a tap on a spot says what it is
+    // Just looking: a tap picks the spot nearest the finger and says what and when it was; tapping off
+    // the spots lets it go
     if (readOnly) {
-      const spot = raycaster.intersectObjects(markerGroup.children.filter(o => o.isMesh && o.userData.marker), false)[0]?.object.userData.marker;
-      if (spot) say(spot.label ?? regionById[spot.regionId].displayName);
+      const spot = spotAt(e.clientX - r.left, e.clientY - r.top, r);
+      select(spot);
       return;
     }
     const hit = raycaster.intersectObjects(meshes, false)[0];
@@ -280,11 +293,52 @@ export function Body3D({ markers, defaultIntensity = () => 5, onChange = () => {
   }
 
   let sayTimer;
-  function say(text) {
+  function say(text, stay = false) {
     label.textContent = text;
     label.classList.add('show');
     clearTimeout(sayTimer);
-    sayTimer = setTimeout(() => label.classList.remove('show'), 1600);
+    if (!stay) sayTimer = setTimeout(() => label.classList.remove('show'), 1600);
+  }
+
+  // ---------- picking a spot ----------
+  // Spots are small, more so zoomed in, so a tap takes the nearest one showing within a fingertip of it
+  // rather than needing to land on it exactly. One hidden behind the body can't be picked.
+  const REACH = 30;
+  function spotAt(x, y, r) {
+    let best = null, bestD = REACH;
+    const eye = camera.position;
+    for (const sp of live) {
+      if (sp.gone || !sp.core.userData.marker) continue;
+      const world = sp.core.getWorldPosition(new THREE.Vector3());
+      const v = world.clone().project(camera);
+      const d = Math.hypot(((v.x + 1) / 2) * r.width - x, ((1 - v.y) / 2) * r.height - y);
+      if (d >= bestD) continue;
+      const dir = world.clone().sub(eye), far = dir.length();
+      const block = new THREE.Raycaster(eye, dir.normalize(), 0, far).intersectObjects(meshes, false)[0];
+      if (block && block.distance < far - 0.04) continue;
+      best = sp; bestD = d;
+    }
+    return best;
+  }
+  // The picked spot wears a thin white ring, as the strip's chosen day does
+  const ring = new THREE.Sprite(new THREE.SpriteMaterial({ map: ringTexture(), depthTest: false, transparent: true }));
+  ring.renderOrder = 10;
+  ring.visible = false;
+  body.add(ring);
+  let selected = null;
+  function select(sp) {
+    selected = sp;
+    ring.visible = !!sp;
+    if (!sp) { label.classList.remove('show'); return; }
+    vibrate(4);
+    const m = sp.core.userData.marker;
+    say(m.label ?? regionById[m.regionId].displayName, true);
+  }
+  function placeRing() {
+    if (!selected) return;
+    if (selected.gone || !selected.core.userData.marker) return select(null);
+    ring.position.copy(selected.core.position);
+    ring.scale.setScalar(Math.max(0.05, selected.core.scale.x * 0.026 * 2 * 1.9));
   }
 
   // ---------- sizing & loop ----------
@@ -314,7 +368,7 @@ export function Body3D({ markers, defaultIntensity = () => 5, onChange = () => {
       skin.opacity = ease;
       if (k === 1) introStart = null;
     }
-    if (readOnly) easeMarkers();
+    if (readOnly) { easeMarkers(); placeRing(); }
     // Softer on a light page, where the glow is painted on rather than adding light
     // The look can change while it's open (light by day, dark from 5pm), so the glows follow it
     const base = light() ? 0.5 : 1, blend = glowBlend();
@@ -342,7 +396,7 @@ export function Body3D({ markers, defaultIntensity = () => 5, onChange = () => {
     onChange(markers);
   };
   /** Just looking: swaps in a new set of spots, keeping their size and label. */
-  root.showMarkers = arr => { markers.splice(0, markers.length, ...arr); drawMarkers(); };
+  root.showMarkers = arr => { select(null); markers.splice(0, markers.length, ...arr); drawMarkers(); };
   return root;
 }
 
@@ -513,6 +567,20 @@ function haloTexture() {
   grad.addColorStop(1, 'rgba(255,255,255,0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 64, 64);
+  return new THREE.CanvasTexture(c);
+}
+
+/** A thin white ring with a soft dark edge, so it reads on the light page as well as the dark. */
+function ringTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.lineWidth = 9;
+  ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+  ctx.beginPath(); ctx.arc(64, 64, 50, 0, Math.PI * 2); ctx.stroke();
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = '#fff';
+  ctx.beginPath(); ctx.arc(64, 64, 50, 0, Math.PI * 2); ctx.stroke();
   return new THREE.CanvasTexture(c);
 }
 

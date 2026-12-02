@@ -916,12 +916,10 @@ function routineTile(today) {
       h('div', { class: 'tile-top' }, h('h2', {}, 'Routine'), h('span', { class: 'well action', 'aria-hidden': 'true' }, '▶')),
       h('span', { class: 'routine-name' }, R.routineLabel(r)),
       h('div', { class: 'move-pips', 'aria-hidden': 'true' }, r.items.slice(0, 8).map(() => h('i'))),
-      R.routines.all().length > 1
-        ? h('button', {
-          type: 'button', class: 'tile-title link routine-swap', 'aria-label': `${what}. Show a different routine here`,
-          onclick: e => { e.preventDefault(); e.stopPropagation(); pickHomeRoutine(r); },
-        }, what, h('span', { class: 'swap-chev', 'aria-hidden': 'true' }))
-        : h('span', { class: 'tile-title link' }, what));
+      h('button', {
+        type: 'button', class: 'tile-title link routine-swap', 'aria-label': 'Change routine',
+        onclick: e => { e.preventDefault(); e.stopPropagation(); pickHomeRoutine(r); },
+      }, 'Change routine', h('span', { class: 'swap-chev', 'aria-hidden': 'true' })));
   }
   // A session done more than once (mobility twice in a day) counts each time
   const timesOn = date => R.routines.completionsOn(date, r.id).reduce((n, c) => n + (c.times ?? 1), 0);
@@ -957,7 +955,11 @@ function pickHomeRoutine(current) {
       type: 'button', class: `pick-row${r.id === current.id ? ' on' : ''}`, 'aria-pressed': String(r.id === current.id),
       onclick: () => { R.routines.showOnHome(r.id); close(); },
     }, h('span', { class: 'well', 'aria-hidden': 'true' }, R.routineIcon(r)), h('span', { class: 'grow' }, R.routineLabel(r)),
-    r.id === current.id ? h('span', { class: 'pick-tick', 'aria-hidden': 'true' }, '✓') : null)))));
+    r.id === current.id ? h('span', { class: 'pick-tick', 'aria-hidden': 'true' }, '✓') : null)),
+    // Last: the Routines tab, to add, edit or remove them
+    h('button', { type: 'button', class: 'pick-row', onclick: () => { close(); location.hash = '#/routines'; } },
+      h('span', { class: 'well', 'aria-hidden': 'true' }, PENCIL()), h('span', { class: 'grow' }, 'Edit routines'),
+      h('span', { class: 'pick-go', 'aria-hidden': 'true' }, '›')))));
 }
 
 function aiTile() {

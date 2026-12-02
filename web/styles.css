@@ -1897,15 +1897,15 @@ html, body { overflow-x: clip; }
 .routine-page .log-name { flex: 1; min-width: 0; }
 .extra-add {
   flex: none; width: 26px; height: 26px; border-radius: 50%; padding: 0; display: grid; place-items: center;
-  border: 1px dashed rgba(255, 255, 255, 0.4); background: rgba(255, 255, 255, 0.04); color: var(--ink-2); font: inherit; font-size: 15px; line-height: 1; cursor: pointer;
+  border: 1px solid transparent; background: none; color: var(--ink-2); font: inherit; font-size: 18px; line-height: 1; cursor: pointer;
 }
 /* Icons a touch heavier so they hold up on a dim screen */
-.extra-add svg { stroke-width: 2.3; }
+.extra-add svg { stroke-width: 2.2; width: 16px; height: 16px; }
 .extra-add:not(.sets-add):not(.mic-btn) { font-weight: 500; }
 .extra-add:active { background: var(--well); }
 .extra-add[hidden], .extra-input[hidden] { display: none; }
 .extra-input::placeholder { letter-spacing: 1px; }
-[data-theme="light"] .extra-add { border-color: rgba(0, 0, 0, 0.34); background: rgba(0, 0, 0, 0.03); }
+[data-theme="light"] .extra-add { color: rgba(0, 0, 0, 0.62); }
 /* A move: its name, the set and box buttons, then its boxes. Sets sit under it with the same columns */
 .routine-page .log-inner { flex-direction: column; align-items: stretch; gap: 6px; }
 .log-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -2256,7 +2256,7 @@ button.prog-name { background: none; border: 0; padding: 0; color: inherit; font
 .emoji-opt.on { background: rgba(255, 255, 255, .14); }
 [data-theme="light"] .emoji-opt.on { background: rgba(0, 0, 0, .07); }
 .emoji-own { width: 52px; height: 40px; border-radius: 12px; border: 1px dashed var(--line); background: none; text-align: center; font-size: 20px; color: var(--ink); }
-.info-btn { color: var(--ink-2); }
+.info-btn { color: var(--ink); }
 
 /* ---------- Player: the second box beside the first, and a line on how for calm activities ---------- */
 .did-pair { display: flex; gap: 10px; justify-content: center; align-items: center; width: min(100%, 360px); }
@@ -2633,3 +2633,21 @@ input.tap-edit[readonly] { pointer-events: none; }
 /* A page's label sits in the middle of the bar, whatever is either side of it */
 .factor-page .top-bar { display: grid; grid-template-columns: 44px 1fr 44px; }
 .factor-page .top-bar > .eyebrow { text-align: center; justify-self: center; }
+
+/* Where it hurt: a picked spot's name and date sit under the day, not on top of it */
+.pain-map-stage .body3d-label { top: 42px; }
+.pick-go { color: var(--ink-3); font-size: 20px; line-height: 1; }
+
+/* Reminders: each setting its own group, with room between them; a label stays close to its control */
+.reminder-body { gap: 24px; }
+.reminder-body .field { gap: 10px; }
+.reminder-body .sep { margin: 4px 0; }
+
+/* Routine page: the same room above and below every divider. A move whose boxes sit on their own line
+   starts with its name on a short line, so it starts a little higher to look the same distance down */
+.routine-page .log-inner { padding: 12px 2px; gap: 8px; }
+.routine-page .log-row.stacked .log-inner { padding-top: 6px; }
+.routine-page .log-sets { gap: 8px; }
+.routine-page .log-add-row { padding: 11px 2px 12px; }
+.routine-page .log-add-row .log-add-input { padding: 0; }
+.routine-page .stopwatch { margin: 20px 0 28px; }

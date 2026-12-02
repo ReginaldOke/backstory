@@ -45,7 +45,7 @@ export function openReminderSheet() {
   sheet(close => {
     const s = R.settings();
     const hours = nudgeHours(s.reminder);
-    const body = h('div', { class: 'stack' + (s.reminder.enabled ? '' : ' is-off') });
+    const body = h('div', { class: 'stack reminder-body' + (s.reminder.enabled ? '' : ' is-off') });
     const dayChips = h('div', { class: 'day-chips', role: 'group', 'aria-label': 'Days' });
     const paintDays = () => dayChips.replaceChildren(...DAYS.map(([d, letter]) => {
       const on = nudgeHours().on.includes(d);
