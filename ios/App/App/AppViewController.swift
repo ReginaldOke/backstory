@@ -5,6 +5,7 @@ import UserNotifications
 import BackgroundTasks
 import Speech
 import AVFoundation
+import StoreKit
 
 /// The app's web view, with the plugins below registered on it.
 class AppViewController: CAPBridgeViewController {
@@ -219,7 +220,19 @@ public class AppLaunchPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "setTheme", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "keepAwake", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openVideo", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "askForReview", returnType: CAPPluginReturnPromise),
     ]
+
+    /// iPhone's own "Enjoying Back Story?" rating card. iOS decides whether it actually shows (at most a
+    /// few times a year), so this never knows; it just resolves.
+    @objc func askForReview(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if let scene = UIApplication.shared.connectedScenes.first(where: { $0.activationState == .foregroundActive }) as? UIWindowScene {
+                SKStoreReviewController.requestReview(in: scene)
+            }
+            call.resolve()
+        }
+    }
 
     /// A YouTube search: straight into the YouTube app when it's installed (no stop in Safari first),
     /// otherwise the web page. Resolves once iOS has handed it over.

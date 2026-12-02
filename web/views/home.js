@@ -6,11 +6,13 @@ import { shareDiary, copyDiary } from '../lib/ai.js';
 import { HEALTH_IMPORT } from '../lib/health.js';
 import { HEALTH_LINES } from '../lib/health-days.js';
 import { notificationStatus, onBanners, dismiss, countVisit } from '../lib/notify.js';
+import { isNative, notificationPermission, requestNotes } from '../lib/native.js';
 import { quickSummary, trendFindings, factorStory, scoreSplits, derivedSplits, painLink, patternWeight, painRisks, daysSinceLogged } from '../lib/analysis.js';
 import { careNotice } from '../lib/care.js';
 import { localDate, addDays, daysBetween, fmtTime, minutesSince, parseDate } from '../lib/dates.js';
 import { fmtAmount, reminderOn } from '../lib/labels.js';
-import { TrendChart, PALETTES, extraPalettes } from './chart.js';
+import { TrendChart, PALETTES, extraPalettes, smoothPath } from './chart.js';
+import { painColour as painScale, painRange, PAIN_STOPS } from '../lib/pain-colour.js';
 import { PainCalendar } from './calendar.js';
 import { SelectCard, PENCIL, healthSwitch } from './controls.js';
 import { openReminderSheet, hoursSummary } from './reminder-sheet.js';
@@ -31,7 +33,7 @@ let rerender = () => {};
 
 // Sections the user can rearrange by holding and dragging, in the default order.
 // The notes pad (pad.js) is left out for now.
-const SECTIONS = ['hero', 'tiles', 'trend', 'patterns', 'ai'];
+const SECTIONS = ['hero', 'tiles', 'trend', 'patterns', 'progress', 'ai'];
 
 /** The tiles moved above Trends by default; saved orders get the same move once. */
 function moveTilesUp() {
@@ -105,6 +107,7 @@ function build() {
       trend: section('trend', trendCard(today)),
       tiles: section('tiles', h('div', { class: 'tile-grid quad' }, movementTile(), routineTile(today))),
       patterns: section('patterns', patternsCard(today)),
+      progress: section('progress', progressCard(today) ?? h('div', { hidden: true })),
       ai: section('ai', h('div', { class: 'tile-grid' }, aiTile())),
     },
   };
@@ -117,6 +120,12 @@ function hero(entry, today) {
   // Within a twentieth of a point of the average it's the same, so no ↑ or ↓
   const delta = entry?.painScore != null && avg != null && Math.abs(entry.painScore - avg) >= 0.05 ? entry.painScore - avg : null;
 
+  // Before the first check-in there's nothing to score or count: just the start, and the one thing to do
+  if (!R.checkins.all().length) {
+    return h('section', { class: 'hero empty first' },
+      h('div', { class: 'hero-num' }, h('span', { class: 'giant' }, 'Day 1')),
+      h('div', { class: 'hero-side' }, h('a', { class: 'btn primary hero-cta', href: '#/checkin' }, 'Check in')));
+  }
   return h('section', { class: `hero${entry ? '' : ' empty'}` },
     h('div', { class: 'hero-num' },
       entry ? h('span', { class: 'eyebrow' }, 'Pain today') : null,
@@ -124,8 +133,7 @@ function hero(entry, today) {
       delta != null ? h('span', { class: `pill-badge ${delta > 0 ? 'up' : 'down'}` }, `${delta > 0 ? '↑' : '↓'} ${Math.abs(delta).toFixed(1)} vs 7-day avg`) : null),
     h('div', { class: 'hero-side' },
       h('div', { class: 'streak' }, h('span', { class: 'num' }, String(streak)), h('span', { class: 'hint' }, 'day streak')),
-      // Before the first check-in, the big button over the sample chart is the call to action
-      R.checkins.all().length ? h('a', { class: 'btn primary hero-cta', href: '#/checkin' }, entry ? 'Edit check-in' : 'Check in') : null));
+      h('a', { class: 'btn primary hero-cta', href: '#/checkin' }, entry ? 'Edit check-in' : 'Check in')));
 }
 
 // ---------- Notices at the top of Home ----------
@@ -156,11 +164,18 @@ function NoticeSlot(ctx) {
   // Once one's closed, the others waiting stay away for an hour rather than popping straight up in its
   // place. A banner that comes in after that can still show.
   const hush = () => R.setSettings({ noticesQuiet: { until: Date.now() + QUIET_MS, banners: banners.map(b => `b${b.id}`) } });
-  const notice = (key, { title, body, href, actions = [], onClose: closed, full, art }) => {
+  // A finding has the same dot as in Patterns and a tiny sketch of its chart; tapping anywhere on it opens its page
+  const notice = (key, { title, body, href, actions = [], onClose: closed, full, art, dot, sketch }) => {
     const onClose = () => { hush(); closed(); };
     const text = h(href ? 'a' : 'div', { class: 'notice-text', href }, h('strong', {}, title), body ? h('span', {}, body) : null);
-    const card = h('div', { class: `notice glass${full ? ' full' : ''}${art ? ' with-art' : ''}`, role: 'status' },
-      h('div', { class: 'notice-main' }, art ? h('div', { class: 'notice-art', 'aria-hidden': 'true' }, art) : null, text,
+    let mini = null;
+    if (sketch && SKETCH[sketch]) { mini = svgEl('svg', { class: 'finding-sketch notice-sketch', viewBox: '0 0 34 20', 'aria-hidden': 'true' }); mini.innerHTML = SKETCH[sketch]; }
+    const card = h('div', {
+      class: `notice glass${full ? ' full' : ''}${art ? ' with-art' : ''}${dot ? ' finding-notice' : ''}`, role: 'status',
+      onclick: href ? e => { if (!e.target.closest('button, a')) location.hash = href; } : null,
+    },
+      h('div', { class: 'notice-main' }, art ? h('div', { class: 'notice-art', 'aria-hidden': 'true' }, art) : null,
+        dot ? h('i', { class: `finding-dot ${dot}`, 'aria-hidden': 'true' }) : null, text, mini,
         h('button', { type: 'button', class: 'notice-x', 'aria-label': 'Dismiss', onclick: onClose }, '✕')),
       actions.length ? h('div', { class: 'notice-actions' }, actions.map(a => h('button', {
         type: 'button', class: `btn small ${a.primary ? 'primary' : 'glass'}`, onclick: () => { onClose(); a.run?.(); },
@@ -189,11 +204,22 @@ function NoticeSlot(ctx) {
         onClose: () => { R.setSettings({ careDismissed: { ...(R.settings().careDismissed ?? {}), [care.key]: true } }); update(); },
       }));
     }
+    // Yesterday missed after a run of days: filling it in keeps the streak, so this stands in for the
+    // check-in reminder until it's done, dismissed or the day has passed
+    const repair = streakRepair();
+    if (repair) {
+      for (const b of banners) if (b.key === 'checkin') want.delete(`b${b.id}`);
+      want.set('r', () => notice('r', {
+        title: 'Missed yesterday?', body: `Fill it in to keep your ${repair.run}-day streak.`,
+        actions: [{ label: 'Fill it in', primary: true, run: () => { location.hash = '#/checkins'; } }],
+        onClose: () => { R.setSettings({ repairDismissed: repair.date }); update(); },
+      }));
+    }
     // A pattern that's new since you last looked: one at a time, until it's opened or dismissed
     const fresh = newPatterns()[0];
     if (fresh) {
       want.set(`p${fresh.id}`, () => notice(`p${fresh.id}`, {
-        title: 'New pattern', body: fresh.title, href: `#/insight/${fresh.id}`,
+        title: 'New pattern', body: fresh.title, href: `#/insight/${fresh.id}`, dot: fresh.bad ? 'bad' : 'good', sketch: fresh.kind,
         onClose: () => { markPatternSeen(fresh.id); update(); },
       }));
     }
@@ -201,6 +227,7 @@ function NoticeSlot(ctx) {
     if (f && (R.settings().findingSeen?.[f.key] ?? 0) > 0) {
       want.set(`f${f.key}`, () => notice(`f${f.key}`, {
         title: f.title, href: `#/factor/${f.factor.id}`,
+        dot: f.kind === 'avoid' || f.kind === 'rethink' ? 'bad' : 'good', sketch: f.kind === 'avoid' || f.kind === 'rethink' ? 'together' : 'apart',
         onClose: () => { markFinding(f.key, FINDING_VISITS); update(); },
       }));
     }
@@ -210,10 +237,10 @@ function NoticeSlot(ctx) {
     const quiet = R.settings().noticesQuiet;
     // A care note (pain that stays high, a warning sign) is never held back
     if (quiet?.until > Date.now()) for (const k of [...want.keys()]) if (!k.startsWith('c') && (!k.startsWith('b') || quiet.banners.includes(k))) want.delete(k);
-    // One at a time: the care note, else the newest banner, else a finding, else the ask for notifications.
+    // One at a time: the care note, else the missed day, else the newest banner, else a finding, else the ask for notifications.
     // The rest wait their turn.
     const keys = [...want.keys()];
-    const pick = keys.find(k => k.startsWith('c')) ?? keys.filter(k => k.startsWith('b')).at(-1) ?? keys[0];
+    const pick = keys.find(k => k.startsWith('c')) ?? keys.find(k => k === 'r') ?? keys.filter(k => k.startsWith('b')).at(-1) ?? keys[0];
     for (const k of [...want.keys()]) if (k !== pick) want.delete(k);
     // Gone: fold away, then remove
     for (const [key, w] of shown) {
@@ -234,6 +261,17 @@ function NoticeSlot(ctx) {
   }
   ctx.onCleanup(onBanners(list => { banners = list; update(); }));
   return { el, update };
+}
+
+/** Yesterday has no check-in but the days before it do: the run that filling it in would save. */
+function streakRepair() {
+  const today = localDate(), date = addDays(today, -1);
+  if (R.checkins.entryFor(date) || R.settings().repairDismissed === date) return null;
+  let run = 0;
+  for (let d = addDays(date, -1); R.checkins.entryFor(d); d = addDays(d, -1)) run++;
+  // Today's check-in counts too once it's in
+  if (R.checkins.entryFor(today)) run++;
+  return run >= 2 ? { date, run: run + 1 } : null;
 }
 
 const BELL = () => {
@@ -266,7 +304,7 @@ function sampleTrendCard(today) {
     h('div', { class: 'row between' }, h('h2', {}, 'Trends'), h('span', { class: 'tag' }, 'Sample')),
     h('div', { class: 'sample-wrap' },
       h('div', { class: 'sample-chart', 'aria-hidden': 'true', inert: true }, TrendChart({ days, series })),
-      h('div', { class: 'frost' }, h('a', { class: 'btn primary big', href: '#/checkin' }, 'Check in'))));
+      h('div', { class: 'frost' })));
 }
 
 const CAL_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';
@@ -666,6 +704,8 @@ export const SKETCH = {
   flare: '<path d="M0 5 C7 5 10 13 15 14 C21 15 27 9 34 9" class="s-line s-teal"/><path d="M0 16 C8 16 12 15.5 16 15 C21 14 22 4 26 4 C30 4 31 12 34 13" class="s-line"/><circle cx="15" cy="14" r="2.2" class="s-teal-dot"/>',
   lag: '<path d="M0 15 C6 15 9 14.5 13 14 C18 13.5 19 4 23 4 C27 4 28 13 34 14 L34 20 L0 20 Z" class="s-area"/><path d="M0 15 C6 15 9 14.5 13 14 C18 13.5 19 4 23 4 C27 4 28 13 34 14" class="s-line"/><circle cx="13" cy="14" r="2.2" class="s-cause"/>',
   combo: '<line x1="10" x2="10" y1="0" y2="20" class="s-axis"/><rect x="10" y="2" width="6" height="3.6" rx="1.8" class="s-soft"/><rect x="10" y="8.2" width="7.5" height="3.6" rx="1.8" class="s-soft"/><rect x="10" y="14.4" width="22" height="3.6" rx="1.8" class="s-hot"/>',
+  together: '<path d="M0 16 C6 15 9 12 14 10 C20 8 26 5 34 3" class="s-line"/><path d="M0 18 C7 17 11 14 16 12.5 C22 11 27 8 34 7" class="s-line s-warm"/>',
+  apart: '<path d="M0 4 C7 5 11 8 16 10 C22 12 27 14 34 15" class="s-line"/><path d="M0 17 C7 16 11 13 16 11 C22 9 27 7 34 5" class="s-line s-teal"/>',
   trend: '<path d="M0 6 C5 4 7 8 11 6 C15 4 16 9 19 12 C23 15 27 12 34 14 L34 20 L0 20 Z" class="s-area"/><path d="M0 6 C5 4 7 8 11 6 C15 4 16 9 19 12 C23 15 27 12 34 14" class="s-line"/><line x1="16" x2="16" y1="1" y2="19" class="s-axis"/>',
 };
 
@@ -682,6 +722,76 @@ function patRow(a, w) {
   return h(a.href ? 'a' : 'div', { class: 'pat-row', href: a.href, 'aria-label': label }, name, h('span', { class: 'pat-track' }, bar));
 }
 
+// ---------- Since you started ----------
+// Your first week next to your last, once there are two separate weeks to compare: the plainest proof
+// the diary is doing something. Each week's average pain is drawn as a line in the pain colours.
+
+const avgOf = xs => xs.reduce((a, b) => a + b, 0) / xs.length;
+const POINTS = 16;
+
+function progressCard(today) {
+  const entries = R.checkins.all().filter(e => e.painScore != null);
+  if (!entries.length) return null;
+  const start = entries[0].date;
+  const span = daysBetween(start, today) + 1;
+  const firstWeek = entries.filter(e => e.date < addDays(start, 7)).map(e => e.painScore);
+  const lastWeek = entries.filter(e => e.date > addDays(today, -7)).map(e => e.painScore);
+  if (span < 14 || firstWeek.length < 3 || lastWeek.length < 3) return null;
+  const before = avgOf(firstWeek), now = avgOf(lastWeek), delta = now - before;
+  const colour = painScale();
+  const dot = v => { const c = colour(v); return `--dot:${c.light};--dot2:${c.deep}`; };
+
+  // Average pain over even slices of the whole diary, oldest first; empty slices are skipped
+  const size = Math.max(7, Math.ceil(span / POINTS));
+  const slices = [];
+  for (let d = start; d <= today; d = addDays(d, size)) {
+    const end = addDays(d, size);
+    const xs = entries.filter(e => e.date >= d && e.date < end).map(e => e.painScore);
+    if (xs.length) slices.push(avgOf(xs));
+  }
+
+  const flares = R.flares.all();
+  const lastFlare = flares.length ? localDate(new Date(flares[0].timestamp)) : null;
+  const calm = daysBetween(lastFlare && lastFlare > start ? lastFlare : start, today);
+  const sessions = R.snapshot().routineCompletions.filter(c => c.completed).reduce((n, c) => n + (c.times ?? 1), 0);
+  const same = Math.abs(delta) < 0.1;
+  return h('section', { class: 'card glass progress-card' },
+    h('div', { class: 'row between' }, h('h2', {}, 'Since you started'),
+      h('span', { class: `pill-badge ${same ? '' : delta > 0 ? 'up' : 'down'}` }, same ? 'About the same' : `${delta > 0 ? '↑' : '↓'} ${Math.abs(delta).toFixed(1)} pain`)),
+    h('div', { class: 'pg-row' },
+      h('div', { class: 'pg-side' }, h('span', { class: 'pg-num', style: dot(before) }, before.toFixed(1)), h('span', { class: 'hint' }, 'First week')),
+      progressLine(slices),
+      h('div', { class: 'pg-side end' }, h('span', { class: 'pg-num', style: dot(now) }, now.toFixed(1)), h('span', { class: 'hint' }, 'Last 7 days'))),
+    h('div', { class: 'progress-stats' },
+      h('div', { class: 'mini-stat' }, h('span', { class: 'num' }, String(entries.length)), h('span', { class: 'hint' }, 'Check-ins')),
+      h('div', { class: 'mini-stat' }, h('span', { class: 'num' }, String(calm)), h('span', { class: 'hint' }, calm === 1 ? 'Flare-free day' : 'Flare-free days')),
+      sessions ? h('div', { class: 'mini-stat' }, h('span', { class: 'num' }, String(sessions)), h('span', { class: 'hint' }, sessions === 1 ? 'Routine done' : 'Routines done')) : null));
+}
+
+/** Average pain over time as a small glowing curve, green where it was lowest and red where it was highest. */
+function progressLine(values) {
+  const W = 120, H = 44, top = 6, bottom = H - 6;
+  // Scaled to its own highs and lows so the shape shows; coloured on the diary's scale like everything else
+  const { lo, hi } = painRange();
+  const min = Math.min(...values) - 0.4, max = Math.max(...values) + 0.4;
+  const y = v => bottom - ((v - min) / (max - min)) * (bottom - top);
+  const pts = values.map((v, i) => ({ x: values.length === 1 ? W / 2 : 4 + (i / (values.length - 1)) * (W - 8), y: y(v) }));
+  const line = smoothPath(pts, top, bottom);
+  const id = `pl${++progressId}`;
+  const stops = () => PAIN_STOPS.map((c, k) => svgEl('stop', { offset: `${(k / (PAIN_STOPS.length - 1)) * 100}%`, 'stop-color': c }));
+  return svgEl('svg', { class: 'progress-line', viewBox: `0 0 ${W} ${H}`, 'aria-hidden': 'true' },
+    svgEl('defs', {},
+      svgEl('linearGradient', { id: `${id}-c`, gradientUnits: 'userSpaceOnUse', x1: 0, x2: 0, y1: y(lo), y2: y(hi) }, stops()),
+      svgEl('linearGradient', { id: `${id}-f`, x1: 0, y1: 0, x2: 0, y2: 1 },
+        svgEl('stop', { offset: '0%', 'stop-color': '#fff', 'stop-opacity': 0.45 }), svgEl('stop', { offset: '100%', 'stop-color': '#fff', 'stop-opacity': 0 })),
+      svgEl('mask', { id: `${id}-m`, maskContentUnits: 'objectBoundingBox' }, svgEl('rect', { x: 0, y: 0, width: 1, height: 1, fill: `url(#${id}-f)` }))),
+    pts.length > 1 ? svgEl('path', { class: 'pl-area', fill: `url(#${id}-c)`, mask: `url(#${id}-m)`, d: `${line} L${pts.at(-1).x},${H} L${pts[0].x},${H} Z` }) : null,
+    svgEl('path', { class: 'pl-line', stroke: `url(#${id}-c)`, d: line }),
+    svgEl('circle', { class: 'pl-dot', cx: pts[0].x, cy: pts[0].y, r: 2.6, fill: `url(#${id}-c)` }),
+    svgEl('circle', { class: 'pl-dot', cx: pts.at(-1).x, cy: pts.at(-1).y, r: 2.6, fill: `url(#${id}-c)` }));
+}
+let progressId = 0;
+
 function movementTile() {
   const s = R.settings();
   const { pending } = reminders.status();
@@ -689,57 +799,130 @@ function movementTile() {
   const left = pending ? Math.max(0, Math.ceil((new Date(pending.scheduledFor) - Date.now()) / 60_000)) : null;
   // Outside the nudge hours the next one is hours away: show its time instead of a countdown
   const later = left != null && left > s.reminder.intervalMin;
+  // Off until they're switched on and the phone lets them through
+  const on = s.reminder.enabled && notesAllowed();
 
   let eyebrow = 'Move in', big = left == null ? '–' : String(left), unit = 'min', hint = hoursSummary(s.reminder);
-  if (!s.reminder.enabled) { eyebrow = 'Move nudges'; big = 'Off'; unit = ''; hint = 'Tap to turn on'; }
+  if (!on) { eyebrow = 'Nudges'; big = 'Off'; unit = ''; }
   else if (paused) { eyebrow = 'Move nudges'; big = 'Paused'; unit = ''; hint = `Until ${fmtTime(s.pausedUntil)}`; }
-  else if (later) { eyebrow = 'Next nudge'; big = fmtTime(pending.scheduledFor); unit = ''; }
+  else if (later) {
+    // Not today: the day it's on, so a 9am nudge tomorrow doesn't read as one that's late
+    const day = localDate(new Date(pending.scheduledFor)), tomorrow = addDays(localDate(), 1);
+    eyebrow = day === localDate() ? 'Next nudge' : day === tomorrow ? 'Tomorrow' : parseDate(day).toLocaleDateString(undefined, { weekday: 'long' });
+    big = fmtTime(pending.scheduledFor); unit = '';
+  }
 
-  return h('button', { type: 'button', class: 'tile static move-tile', 'aria-label': `${eyebrow} ${big} ${unit}. Reminder settings`, onclick: openReminderSheet },
-    h('div', { class: 'tile-top' }, h('h2', {}, eyebrow), h('span', { class: 'well action', 'aria-hidden': 'true' }, PENCIL())),
+  // Off, the corner is a switch that turns them on (asking the phone first); on, it's the pencil for the settings
+  const toggle = on ? null : h('input', {
+    type: 'checkbox', class: 'switch', 'aria-label': 'Move nudges',
+    onclick: e => e.stopPropagation(),
+    onchange: async e => {
+      e.target.disabled = true;
+      if (await allowNotes()) { R.setSettings({ reminder: { ...R.settings().reminder, enabled: true } }); reminders.reschedule(); }
+      else { e.target.checked = false; toast('Notifications are off. Turn them on in your phone’s settings.'); }
+      e.target.disabled = false;
+      rerender();
+    },
+  });
+  const open = () => openReminderSheet();
+  return h('div', {
+    class: `tile static move-tile${on ? '' : ' off'}`, role: 'button', tabindex: 0, 'aria-label': `${eyebrow} ${big} ${unit}. Reminder settings`,
+    onclick: open, onkeydown: e => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); open(); } },
+  },
+    h('div', { class: 'tile-top' }, h('h2', {}, eyebrow), toggle ?? h('span', { class: 'well action', 'aria-hidden': 'true' }, PENCIL())),
     h('div', {}, h('span', { class: `num${big.length > 4 ? ' small' : ''}` }, big), unit ? h('span', { class: 'unit' }, unit) : null),
-    nudgeDay(s.reminder, pending, paused),
+    nudgeDay(on ? s.reminder : { ...s.reminder, enabled: false }, pending, paused),
     h('span', { class: 'tile-title link' }, hint));
 }
 
+// Whether the phone will show notifications. In the app it's asked of iPhone (and remembered between
+// renders); in a browser, the page's own permission
+let notesOk = null;
+function notesAllowed() {
+  if (!isNative) return notificationStatus() === 'granted';
+  notificationPermission().then(p => { const ok = p === 'granted'; if (ok !== notesOk) { notesOk = ok; rerender(); } });
+  return !!notesOk;
+}
+async function allowNotes() {
+  if (isNative) { notesOk = await requestNotes(); return notesOk; }
+  if (notificationStatus() === 'default') await Notification.requestPermission();
+  return notificationStatus() === 'granted';
+}
 
-const TICKS = 32;
 const hm = t => { const [a, b] = t.split(':').map(Number); return a * 60 + b; };
 
 /**
- * Today's nudge hours as a row of ticks: a tall one at each nudge (sent, or coming at your interval from the
- * next one), the gaps between them your interval. The day so far is lit, and nudges already sent stand out.
+ * The nudge hours as a timeline, start to end: a tick for each half interval and a peak at each nudge,
+ * so 9 to 5 every 30 minutes is sixteen even peaks. On today, the hours gone by are lit, nudges already
+ * sent stand out, and the peaks ahead run from the next one at your interval. Before the hours start,
+ * after they end or on a day off, it's the next day with nudges, none lit yet.
  */
 function nudgeDay(rule, pending, paused) {
   const now = new Date(), today = localDate(now);
-  const hours = rule.activeHours?.[now.getDay()];
-  const ticks = Array.from({ length: TICKS }, () => ({ peak: false, sent: false, past: false }));
-  if (rule.enabled && hours?.on && hm(hours.end) > hm(hours.start)) {
-    const start = hm(hours.start), span = hm(hours.end) - start;
-    const at = mins => Math.min(TICKS - 1, Math.max(0, Math.floor(((mins - start) / span) * TICKS)));
-    const minsOf = d => d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
-    const nowMins = minsOf(now);
-    ticks.forEach((t, i) => { t.past = start + ((i + 0.5) / TICKS) * span <= nowMins; });
-    // Sent today
+  const minsOf = d => d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+  const nowMins = minsOf(now);
+  // The day to draw: today while its hours have time left, else the next day that has some
+  let day = null, offset = 0;
+  for (let k = 0; k < 8 && rule.enabled; k++) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + k), hours = rule.activeHours?.[d.getDay()];
+    if (hours?.on && hm(hours.end) > hm(hours.start) && (k > 0 || nowMins < hm(hours.end))) { day = { date: localDate(d), hours }; offset = k; break; }
+  }
+  const empty = n => Array.from({ length: n }, () => ({ peak: false, next: false, sent: false, past: false, now: false }));
+  if (!day) return h('div', { class: 'ruler nudge-day', role: 'img', 'aria-label': 'No nudges planned' }, empty(32).map(() => h('i')));
+
+  const start = hm(day.hours.start), span = hm(day.hours.end) - start;
+  const every = rule.intervalMin, count = Math.max(1, Math.floor(span / every));
+  // A tick at the start, the end and every half interval between, so the peaks sit evenly apart (a long
+  // day at a short interval has fewer ticks than that, and its peaks fall to the nearest)
+  const n = Math.max(17, Math.min(49, count * 2 + 1));
+  const ticks = empty(n);
+  const timeOf = i => start + (i / (n - 1)) * span;
+  const at = mins => Math.min(n - 1, Math.max(0, Math.round(((mins - start) / span) * (n - 1))));
+  const isToday = offset === 0;
+  if (isToday) {
+    ticks.forEach((t, i) => { t.past = timeOf(i) <= nowMins; });
+    if (nowMins >= start) ticks[at(nowMins)].now = true;
     for (const e of R.snapshot().reminderEvents) {
       if (!e.firedAt || localDate(new Date(e.firedAt)) !== today) continue;
       const m = minsOf(new Date(e.firedAt));
       if (m >= start && m <= start + span) Object.assign(ticks[at(m)], { peak: true, sent: true });
     }
-    // Still to come: the next one, then one each interval until the hours end
-    const next = pending && !paused ? new Date(pending.scheduledFor) : null;
-    if (next && localDate(next) === today) {
-      for (let m = minsOf(next); m <= start + span; m += rule.intervalMin) if (m >= start) ticks[at(m)].peak = true;
-    }
+  }
+  // Ahead: from the next nudge (or the first of the day) at your interval, until the hours end
+  const next = pending && !paused ? new Date(pending.scheduledFor) : null;
+  const from = next && localDate(next) === day.date ? minsOf(next) : start + every;
+  for (let m = from, first = true; m < start + span; m += every, first = false) {
+    if (m < start) continue;
+    const t = ticks[at(m)];
+    t.peak = true;
+    if (first && !paused) t.next = true;
   }
   const sent = ticks.filter(t => t.sent).length;
-  return h('div', { class: 'ruler nudge-day', role: 'img', 'aria-label': sent ? `${sent} ${sent === 1 ? 'nudge' : 'nudges'} so far today` : 'No nudges yet today' },
-    ticks.map(t => h('i', { class: [t.peak && 'peak', t.past && 'lit', t.sent && 'sent'].filter(Boolean).join(' ') })));
+  const label = isToday
+    ? `${sent ? `${sent} ${sent === 1 ? 'nudge' : 'nudges'} so far today. ` : ''}A nudge every ${every} minutes from ${day.hours.start} to ${day.hours.end}`
+    : `Nudges every ${every} minutes from ${day.hours.start} to ${day.hours.end}`;
+  return h('div', { class: `ruler nudge-day${n > 36 ? ' dense' : ''}`, role: 'img', 'aria-label': label },
+    ticks.map(t => h('i', { class: [t.peak && 'peak', t.past && 'lit', t.sent && 'sent', t.next && 'next', t.now && 'now'].filter(Boolean).join(' ') })));
 }
 
 function routineTile(today) {
   const r = R.routines.onHome();
   if (!r) return h('a', { class: 'tile static', href: '#/routine/new' }, h('h2', {}, 'Routine'), h('span', { class: 'tile-title' }, '+ Create a movement routine'));
+  // Never done yet: what it is and how long it takes, not a count for a goal nobody set
+  if (!R.routines.lastDoneDate(r.id)) {
+    const n = r.items.length, mins = Math.max(5, Math.round(n * 1.5 / 5) * 5);
+    const what = `${n} ${n === 1 ? 'move' : 'moves'}, about ${mins} min`;
+    return h('a', { class: 'tile static routine-tile intro', href: `#/routine/${r.id}`, 'aria-label': `${R.routineLabel(r)}, ${what}. Open` },
+      h('div', { class: 'tile-top' }, h('h2', {}, 'Routine'), h('span', { class: 'well action', 'aria-hidden': 'true' }, '▶')),
+      h('span', { class: 'routine-name' }, R.routineLabel(r)),
+      h('div', { class: 'move-pips', 'aria-hidden': 'true' }, r.items.slice(0, 8).map(() => h('i'))),
+      R.routines.all().length > 1
+        ? h('button', {
+          type: 'button', class: 'tile-title link routine-swap', 'aria-label': `${what}. Show a different routine here`,
+          onclick: e => { e.preventDefault(); e.stopPropagation(); pickHomeRoutine(r); },
+        }, what, h('span', { class: 'swap-chev', 'aria-hidden': 'true' }))
+        : h('span', { class: 'tile-title link' }, what));
+  }
   // A session done more than once (mobility twice in a day) counts each time
   const timesOn = date => R.routines.completionsOn(date, r.id).reduce((n, c) => n + (c.times ?? 1), 0);
   const done = timesOn(today);

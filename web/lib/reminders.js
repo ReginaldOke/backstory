@@ -4,7 +4,7 @@ import * as core from './reminders-core.js';
 import { motion } from './motion.js';
 import { notify, dismissKey } from './notify.js';
 import { localDate, minutesSince } from './dates.js';
-import { startNative, syncNotifications } from './native.js';
+import { startNative, syncNotifications, checkinNudge } from './native.js';
 import { parseReminder, reminderOn, stillFor } from './labels.js';
 
 const TICK_MS = 20_000;
@@ -52,6 +52,9 @@ function runWake() {
   pending = R.reminders.pending();
   if (!pending) return schedule(core.nextReminderTime(now, cfg, s.pausedUntil));
   const due = new Date(pending.scheduledFor);
+  // Never left waiting for a later day while today still has nudge hours to come
+  const soonest = core.nextReminderTime(now, cfg, s.pausedUntil);
+  if (soonest && localDate(due) > localDate(soonest)) return schedule(soonest);
   if (due > now) return;
   // Due long ago (the page was closed): don't fire a stale reminder, start the interval again
   if (now - due > cfg.intervalMin * 60_000) return schedule(core.nextReminderTime(now, cfg, s.pausedUntil));
@@ -155,7 +158,7 @@ function checkDailyReminders(now) {
 
   if (due('checkin', s.checkinTime) && !R.checkins.entryFor(today)) {
     notify({
-      key: 'checkin', title: 'Time to check in', body: 'Takes about a minute.',
+      key: 'checkin', ...checkinNudge(today),
       actions: [{ label: 'Start', primary: true, run: () => { location.hash = '#/checkin'; } }],
     });
   }

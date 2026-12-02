@@ -154,7 +154,10 @@ function doneStatus(routines, today) {
   const times = routines.reduce((n, r) => n + R.routines.completionsOn(today, r.id).reduce((k, c) => k + (c.times ?? 1), 0), 0);
   if (times) return `Completed ${times}× today`;
   const last = routines.map(r => lastDone(r.id)).filter(Boolean).sort().at(-1);
-  return last ? `Last done ${dayLabel(last).toLowerCase()}` : null;
+  // "Last done today", "Last done yesterday", "Last done Fri 27 Nov"
+  if (!last) return null;
+  const when = dayLabel(last);
+  return `Last done ${/^(Today|Yesterday)$/.test(when) ? when.toLowerCase() : when}`;
 }
 
 // Sessions in progress, by routine and day, shared by the routine page and the player, so reps
@@ -517,9 +520,9 @@ const CHART = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" strok
 /**
  * How each move has gone over the last dozen sessions, in the routine's order: its name and how much it's
  * changed since the first of them, a small glowing line like Home's chart, and what was done on the chosen
- * day in a column of fixed width, so nothing shifts as the day changes. A move done in sets is drawn as
- * all of them together (reps and time added up, the heaviest weight); tap it to open a line for each set
- * ("Plank", "Plank (2)"). Reps or time are teal, weight is blue, in the line, the day's number and the change alike. A set done only some
+ * day in a column of fixed width, so nothing shifts as the day changes. Each exercise is one row, however
+ * it was logged: sets, numbered copies ("Squat (2)") and near spellings ("Squats") are added up (reps and
+ * time in all, the heaviest weight). A move whose sets are different exercises opens a line for each. Reps or time are teal, weight is blue, in the line, the day's number and the change alike. A set done only some
  * weeks has points just where it was done, joined by a dotted line across the weeks it wasn't. Touch or
  * drag along any line to choose a day; every row follows. Starts on the latest session.
  */
@@ -618,7 +621,9 @@ function progressView(session, past) {
       ...drawn.flatMap(([, l]) => l)) : h('div', { class: 'prog-chart empty' });
     const t = stats[sel], e = entries[sel];
     const val = t && (sr.values?.[sel] != null || sr.weight?.[sel] != null)
-      ? [sr.values?.[sel] != null ? h('span', { class: 'prog-r' }, amount(sr.main, sr.values[sel])) : null, sr.weight?.[sel] != null ? h('span', { class: 'prog-w' }, amount('weight', sr.weight[sel], t.unit ?? sr.unit)) : null]
+      ? [sr.values?.[sel] != null ? h('span', { class: 'prog-r' }, amount(sr.main, sr.values[sel])) : null, sr.weight?.[sel] != null ? h('span', { class: 'prog-w' }, amount('weight', sr.weight[sel], t.unit ?? sr.unit)) : null,
+        // Reps added up from several sets say how many, quietly underneath
+        t.sets > 1 ? h('span', { class: 'prog-sets' }, `${t.sets} sets`) : null]
       : e ? moveText(e) : '–';
     return h('div', { class: `prog-row${sub ? ' sub' : ''}` }, head, chart, h('span', { class: `prog-val${e ? '' : ' none'}` }, val));
   }

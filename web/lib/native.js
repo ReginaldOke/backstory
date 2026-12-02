@@ -1,7 +1,7 @@
 // The iOS app: the same web code runs inside a Capacitor shell, which adds real notifications (they
 // fire with the app closed, with action buttons) and Apple Health. In a browser all of this is a no-op.
 import * as R from './repos.js';
-import { localDate } from './dates.js';
+import { localDate, addDays } from './dates.js';
 import { parseHM } from './reminders-core.js';
 import { parseReminder, reminderOn } from './labels.js';
 import { careNotice } from './care.js';
@@ -78,6 +78,15 @@ export async function readMotionNow() {
   if (record.available && record.permission === 'authorized') onMotion?.(record);
 }
 
+/** Asks iPhone to allow notifications, if it hasn't been asked already. True if they're allowed. */
+export async function requestNotes() {
+  if (!isNative) return false;
+  let { display } = await Notes.checkPermissions();
+  if (display !== 'granted' && display !== 'denied') display = (await Notes.requestPermissions()).display;
+  syncNotifications();
+  return display === 'granted';
+}
+
 export async function notificationPermission() {
   if (!isNative) return null;
   return (await Notes.checkPermissions()).display;
@@ -109,7 +118,7 @@ async function plan() {
     const date = localDate(new Date(now.getTime() + k * 86_400_000));
     if (s.checkinTime && !R.checkins.entryFor(date)) {
       const when = at(date, s.checkinTime);
-      if (when > now) list.push({ id: id++, title: 'Time to check in', body: 'Takes about a minute.', schedule: { at: when }, extra: { hash: '#/checkin' } });
+      if (when > now) list.push({ id: id++, ...checkinNudge(date), schedule: { at: when }, extra: { hash: '#/checkin' } });
     }
     for (const r of R.routines.all()) {
       r.schedule.filter(e => reminderOn(e, date)).forEach((e, i) => {
@@ -327,4 +336,21 @@ export function keepAwake() {
 export async function openVideo(url) {
   if (!isNative) { window.open(url, '_blank', 'noopener'); return; }
   try { await App.openVideo({ url }); } catch { window.open(url, '_blank'); }
+}
+
+// From three days in a row, the evening reminder says what's at stake
+const STREAK_WORTH = 3;
+
+/** The check-in reminder for a date: the streak it would keep going, counted up to the day before. */
+export function checkinNudge(date) {
+  let n = 0;
+  for (let d = addDays(date, -1); R.checkins.entryFor(d); d = addDays(d, -1)) n++;
+  return { title: 'Time to check in', body: n >= STREAK_WORTH ? `Keep your ${n}-day streak going.` : 'Takes about a minute.' };
+}
+
+/** iPhone's rating card, once ever, from a good moment. iOS itself decides whether it appears. */
+export function askForReview() {
+  if (!isNative || R.settings().reviewAsked) return;
+  R.setSettings({ reviewAsked: localDate() }, { quiet: true });
+  App?.askForReview().catch(() => {});
 }

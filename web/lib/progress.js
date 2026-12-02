@@ -108,25 +108,76 @@ function totalOf(stats) {
 }
 
 /**
- * The progress chart's rows: one per move, as progressRows, each with every session's total (all its
- * sets together) and its lines, matched across sessions by their numbered names ("Plank (2)"), so a set
- * done some weeks and not others has a value only where it was done.
+ * A move's name reduced to what makes it that move: no set number, case, punctuation or plural.
+ * "Squats (2)", "squat" and "Squat." all read "squat"; "Push-ups" reads "pushup".
+ */
+export const exerciseKey = name => stripNumber(String(name ?? ''))
+  .toLowerCase().replace(/[^a-z0-9 ]+/g, '').replace(/\s+/g, ' ').trim()
+  .split(' ').map(w => (w.length > 3 && /[^s]s$/.test(w) ? w.slice(0, -1) : w)).join(' ');
+
+/** Edits between two words, a swapped pair of letters counting as one. */
+function edits(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  }
+  return d[a.length][b.length];
+}
+
+/** The same exercise, written a little differently: equal once reduced, or one slip apart in a longer name. */
+export const sameExercise = (a, b) => {
+  const x = exerciseKey(a), y = exerciseKey(b);
+  return x === y || (Math.min(x.length, y.length) >= 5 && edits(x, y) <= 1);
+};
+
+/** Names into clusters of the same exercise, in first-seen order; each named by its first, without a number. */
+function cluster(names) {
+  const out = [];
+  for (const name of names) {
+    const c = out.find(g => sameExercise(g.name, name));
+    if (c) c.names.push(name); else out.push({ name: stripNumber(name.trim()), names: [name] });
+  }
+  return out;
+}
+
+/**
+ * The progress chart's rows: one per exercise, in the routine's order. Moves named alike ("Squat",
+ * "Squats", "Squat (2)") are one row, and so are a move's sets of the same exercise: each session's reps
+ * and time are added up across all of them (the heaviest weight is kept), so the line shows how much of
+ * it was done in all. A move whose sets are different exercises ("Push-ups", then "Wide push-ups") opens
+ * a line for each, with values only where it was done.
  */
 export function progressGroups(names, sessions) {
-  const key = s => s.trim().toLowerCase();
-  return progressRows(names, sessions).map(row => {
-    const per = row.entries.map(e => {
-      if (!e) return null;
-      const sets = e.sets?.length > 1 ? e.sets : [e];
-      const named = numberLines(sets.map((x, i) => (i && x.label?.trim() ? stripNumber(x.label.trim()) : row.name)));
-      return sets.map((x, i) => ({ name: named[i], entry: x, stats: lineStats(x) }));
+  const rows = progressRows(names, sessions);
+  return cluster(rows.map(r => r.name)).map(c => {
+    const members = rows.filter(r => c.names.includes(r.name));
+    // Every set done in the session, across the moves in this row, each named by its own exercise
+    const per = sessions.map((_, i) => {
+      const lines = members.flatMap(r => {
+        const e = r.entries[i];
+        if (!e) return [];
+        const sets = e.sets?.length > 1 ? e.sets : [e];
+        return sets.map((x, k) => ({ name: k && x.label?.trim() ? stripNumber(x.label.trim()) : c.name, entry: x }));
+      });
+      return lines.length ? lines.map(l => ({ ...l, stats: lineStats(l.entry) })) : null;
     });
-    const order = [];
-    for (const ls of per) for (const l of ls ?? []) if (!order.some(o => key(o) === key(l.name))) order.push(l.name);
+    const kinds = cluster(per.flatMap(ls => (ls ?? []).map(l => l.name)));
+    const entries = per.map(ls => (!ls ? null : ls.length === 1 ? ls[0].entry : { name: c.name, did: ls.map(l => l.entry.did).join(', '), sets: ls.map(l => l.entry) }));
     return {
-      name: row.name, entries: row.entries,
-      totals: per.map(ls => (ls ? totalOf(ls.map(l => l.stats)) : null)),
-      lines: order.map(name => ({ name, at: per.map(ls => ls?.find(l => key(l.name) === key(name)) ?? null) })),
+      name: c.name, entries,
+      totals: per.map(ls => (ls ? { ...totalOf(ls.map(l => l.stats)), sets: ls.length } : null)),
+      lines: kinds.map(k => ({
+        name: k.name,
+        at: per.map(ls => {
+          const mine = (ls ?? []).filter(l => sameExercise(l.name, k.name));
+          if (!mine.length) return null;
+          return { name: k.name, entry: mine.length === 1 ? mine[0].entry : { did: mine.map(l => l.entry.did).join(', '), sets: mine.map(l => l.entry) }, stats: { ...totalOf(mine.map(l => l.stats)), sets: mine.length } };
+        }),
+      })),
     };
   });
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { moveValue, moveText, progressRows, numberLines, stripNumber, lineStats, progressGroups } from '../web/lib/progress.js';
+import { moveValue, moveText, progressRows, numberLines, stripNumber, lineStats, progressGroups, sameExercise, exerciseKey } from '../web/lib/progress.js';
 
 test('the number charted for a move: weight, then time, then reps', () => {
   assert.deepEqual(moveValue({ did: '3 × 8', extra: '75 kg' }), { value: 75, unit: 'kg' });
@@ -58,7 +58,7 @@ test('reps, time and weight are read apart', () => {
   assert.deepEqual(lineStats({ did: '✓' }), { reps: null, secs: null, weight: null, unit: null });
 });
 
-test('groups add up their sets, and lines only have values where they were done', () => {
+test('groups add up their sets, and only different exercises get lines of their own', () => {
   const sessions = [
     { date: '2026-11-01', log: [{ name: 'Push-ups', did: '10, 8', sets: [{ did: '10' }, { did: '8' }] }] },
     { date: '2026-11-08', log: [{ name: 'Push-ups', did: '12' }] },
@@ -66,8 +66,30 @@ test('groups add up their sets, and lines only have values where they were done'
   ];
   const [g] = progressGroups(['Push-ups'], sessions);
   assert.deepEqual(g.totals.map(t => t.reps), [18, 12, 28]);
+  assert.deepEqual(g.totals.map(t => t.sets), [2, 1, 3]);
   assert.deepEqual(g.totals.map(t => t.weight), [null, null, 5]);
-  assert.deepEqual(g.lines.map(l => l.name), ['Push-ups', 'Push-ups (2)', 'Wide push-ups']);
-  assert.deepEqual(g.lines[1].at.map(x => x?.stats.reps ?? null), [8, null, 6]);
-  assert.deepEqual(g.lines[2].at.map(x => x?.stats.reps ?? null), [null, null, 10]);
+  assert.deepEqual(g.lines.map(l => l.name), ['Push-ups', 'Wide push-ups']);
+  assert.deepEqual(g.lines[0].at.map(x => x?.stats.reps ?? null), [18, 12, 18]);
+  assert.deepEqual(g.lines[1].at.map(x => x?.stats.reps ?? null), [null, null, 10]);
+});
+
+test('moves named alike are one exercise, their reps added up', () => {
+  const sessions = [
+    { date: '2026-11-01', log: [{ name: 'Squat', did: '10' }, { name: 'Squat (2)', did: '8' }] },
+    { date: '2026-11-08', log: [{ name: 'Squats', did: '12' }, { name: 'Sqaut', did: '10' }, { name: 'Bench press', did: '8' }] },
+  ];
+  const groups = progressGroups(['Squat', 'Squat (2)', 'Bench press'], sessions);
+  assert.deepEqual(groups.map(g => g.name), ['Squat', 'Bench press']);
+  assert.deepEqual(groups[0].totals.map(t => t.reps), [18, 22]);
+  assert.deepEqual(groups[0].lines.map(l => l.name), ['Squat']);
+});
+
+test('exercise names match past numbers, plurals, punctuation and one slip', () => {
+  assert.ok(sameExercise('Squat (2)', 'squats'));
+  assert.ok(sameExercise('Push-ups', 'Push up'));
+  assert.ok(sameExercise('Deadlift', 'Deadlfit'));
+  assert.ok(sameExercise('Rows', 'Row (2)'));
+  assert.ok(!sameExercise('Plank', 'Side plank'));
+  assert.ok(!sameExercise('Curl', 'Hurl'));
+  assert.equal(exerciseKey('Squats (3)'), 'squat');
 });

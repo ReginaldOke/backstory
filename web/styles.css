@@ -415,9 +415,13 @@ body.in-flow #tabs { display: none; }
 .ruler i.lit.alert { background: var(--red); box-shadow: 0 0 6px var(--red-glow); }
 /* Today's nudges: tall ticks where they fall, the day so far lit, the ones sent standing out */
 .nudge-day i:nth-child(5n) { height: 7px; }
-.nudge-day i.peak { height: 14px; }
-.nudge-day i.lit { background: rgba(255, 255, 255, 0.35); }
-.nudge-day i.sent { background: rgba(255, 255, 255, 0.9); }
+.nudge-day i.peak { height: 13px; background: rgba(255, 255, 255, 0.42); }
+.nudge-day i.lit { background: rgba(255, 255, 255, 0.3); }
+.nudge-day i.peak.lit { background: rgba(255, 255, 255, 0.22); }
+.nudge-day i.peak.sent { background: rgba(255, 255, 255, 0.85); }
+.nudge-day i.next { height: 16px; background: #fff; box-shadow: 0 0 6px rgba(255, 255, 255, 0.55); }
+.nudge-day i.now:not(.next) { height: 16px; width: 2px; flex: none; background: var(--red); box-shadow: 0 0 6px var(--red-glow); }
+.nudge-day.dense { gap: 1px; }
 .seg-dots { display: flex; gap: 6px; }
 .seg-dots i { flex: 1; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); }
 .seg-dots i.on { background: #fff; }
@@ -917,7 +921,7 @@ details.more[open] summary { margin-bottom: 10px; }
   display: inline-flex; align-items: center; gap: 7px; min-height: 30px; padding: 0; border: 0; background: none;
   font-size: 12px; color: var(--ink-3); max-width: 100%; transition: color .25s var(--ease-out), opacity .25s var(--ease-out);
 }
-.key i { flex: none; width: 16px; height: 3px; border-radius: 2px; background: var(--c); opacity: 0.35; transition: opacity .25s, box-shadow .25s; }
+.key i { flex: none; width: 16px; height: 3px; border-radius: 2px; background: var(--key, var(--c)); opacity: 0.35; transition: opacity .25s, box-shadow .25s; }
 .key-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 130px; }
 .key strong { color: var(--ink-3); font-weight: 500; font-variant-numeric: tabular-nums; }
 .key.on { color: var(--ink-2); }
@@ -1860,7 +1864,7 @@ body:not(.on-home) .ambient::after {
 /* Calendar footer: one calm line with room above it; the scale is a single teal-to-coral strip */
 .cal-foot { margin-top: 14px; min-height: 28px; }
 .cal-scale { gap: 8px; }
-.cal-scale .cal-strip { width: 64px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #74d4c0 0%, #74d4c0 25%, #f3b46e 50%, #f4908a 75%, #f4908a 100%); }
+.cal-scale .cal-strip { width: 64px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #38b48b, #d9bd4a, #ee8b3a, #e5484d); }
 .cal-scale small { margin: 0; }
 
 /* Apple Health summary: last night and latest steps, side by side */
@@ -1893,12 +1897,15 @@ html, body { overflow-x: clip; }
 .routine-page .log-name { flex: 1; min-width: 0; }
 .extra-add {
   flex: none; width: 26px; height: 26px; border-radius: 50%; padding: 0; display: grid; place-items: center;
-  border: 1px dashed rgba(255, 255, 255, 0.22); background: none; color: var(--ink-3); font: inherit; font-size: 15px; line-height: 1; cursor: pointer;
+  border: 1px dashed rgba(255, 255, 255, 0.4); background: rgba(255, 255, 255, 0.04); color: var(--ink-2); font: inherit; font-size: 15px; line-height: 1; cursor: pointer;
 }
+/* Icons a touch heavier so they hold up on a dim screen */
+.extra-add svg { stroke-width: 2.3; }
+.extra-add:not(.sets-add):not(.mic-btn) { font-weight: 500; }
 .extra-add:active { background: var(--well); }
 .extra-add[hidden], .extra-input[hidden] { display: none; }
 .extra-input::placeholder { letter-spacing: 1px; }
-[data-theme="light"] .extra-add { border-color: rgba(0, 0, 0, 0.2); }
+[data-theme="light"] .extra-add { border-color: rgba(0, 0, 0, 0.34); background: rgba(0, 0, 0, 0.03); }
 /* A move: its name, the set and box buttons, then its boxes. Sets sit under it with the same columns */
 .routine-page .log-inner { flex-direction: column; align-items: stretch; gap: 6px; }
 .log-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
@@ -1940,7 +1947,9 @@ html, body { overflow-x: clip; }
 /* Light mode: the Move in ruler fills in the chart's walking teal rather than near-black */
 [data-theme="light"] .ruler i.lit { background: linear-gradient(180deg, #74d4c0, #4fb3a6); }
 [data-theme="light"] .ruler.nudge-day i.lit { background: rgba(0, 0, 0, 0.2); }
-[data-theme="light"] .ruler.nudge-day i.sent { background: linear-gradient(180deg, #74d4c0, #4fb3a6); }
+[data-theme="light"] .ruler.nudge-day i.peak.sent { background: linear-gradient(180deg, #74d4c0, #4fb3a6); }
+[data-theme="light"] .ruler.nudge-day i.peak { background: rgba(0, 0, 0, 0.22); }
+[data-theme="light"] .ruler.nudge-day i.next { background: #1d1c1f; box-shadow: none; }
 .import-clash { padding: 14px 16px; border-radius: 18px; background: var(--well); }
 .import-clash p { margin: 0; font-size: 14px; }
 .import-clash .segmented { align-self: flex-start; }
@@ -2114,6 +2123,8 @@ button.prog-name { background: none; border: 0; padding: 0; color: inherit; font
 .prog-val:has(.prog-w) .prog-r { color: #74d4c0; }
 [data-theme="light"] .prog-val:has(.prog-w) .prog-r { color: #2f8f7f; }
 .prog-val.none { color: var(--ink-3); }
+.prog-val .prog-sets { font-size: 11px; color: var(--ink-3); }
+.prog-delta .down { color: var(--ink-2); }
 .prog-chart { display: block; width: 100%; height: auto; overflow: visible; cursor: pointer; }
 .prog-chart.empty { height: 1px; }
 .prog-line { fill: none; stroke-width: 1.8; stroke-linecap: round; vector-effect: non-scaling-stroke; mix-blend-mode: screen; }
@@ -2576,3 +2587,49 @@ input.tap-edit[readonly] { pointer-events: none; }
 /* In the player: every time taken for a move timed more than once */
 .run-times { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; font-size: 14px; font-variant-numeric: tabular-nums; color: var(--ink-2); }
 .run-times span { padding: 3px 10px; border-radius: var(--r-pill); background: var(--well); }
+
+/* Home before the first check-in, and a routine not yet tried */
+.hero.first { align-items: center; }
+.hero.first .giant { font-size: 56px; letter-spacing: -0.03em; }
+.move-tile { cursor: pointer; }
+.move-tile.off .num { color: var(--ink-3); }
+.move-tile .switch { flex: none; }
+.routine-tile.intro { background: radial-gradient(120% 90% at 0% 0%, rgba(127, 214, 200, 0.12), rgba(127, 214, 200, 0) 70%), var(--glass-bg); }
+.routine-tile .routine-name { font-size: 22px; font-weight: 300; letter-spacing: -0.01em; line-height: 1.15; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.move-pips { display: flex; gap: 6px; }
+.move-pips i { flex: 1; height: 6px; border-radius: 3px; background: linear-gradient(90deg, rgba(127, 214, 200, 0.55), rgba(159, 227, 216, 0.35)); }
+[data-theme="light"] .routine-tile.intro { background: radial-gradient(120% 90% at 0% 0%, rgba(79, 191, 174, 0.14), rgba(79, 191, 174, 0) 70%), var(--glass-bg); }
+[data-theme="light"] .move-pips i { background: linear-gradient(90deg, rgba(79, 191, 174, 0.7), rgba(116, 212, 192, 0.45)); }
+
+/* A finding as a banner: its dot, and a tiny sketch of its chart */
+.finding-notice { cursor: pointer; }
+.finding-notice .finding-dot { margin-top: 6px; margin-right: 2px; }
+.notice-sketch { align-self: center; margin: 0 4px; }
+.finding-sketch .s-warm { stroke: #f3b46e; filter: drop-shadow(0 0 2px rgba(243, 180, 110, .7)); }
+
+/* Since you started: first week and last week, the line between them in the pain colours */
+.progress-card { display: flex; flex-direction: column; gap: 14px; }
+.progress-card h2 { font-size: 17px; font-weight: 400; }
+.progress-card .pill-badge { margin-top: 0; align-self: center; }
+.progress-card .pill-badge.down { background: rgba(56, 180, 139, 0.2); color: #9fe3c8; }
+.pg-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 10px; }
+.pg-side { display: flex; flex-direction: column; gap: 2px; }
+.pg-side.end { align-items: flex-end; text-align: right; }
+.pg-num { font-size: 44px; font-weight: 200; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; color: var(--dot); text-shadow: 0 0 18px color-mix(in srgb, var(--dot2) 55%, transparent); }
+.progress-line { width: 100%; height: 48px; overflow: visible; }
+.progress-line .pl-line { fill: none; stroke-width: 2.4; stroke-linecap: round; filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.18)); }
+.progress-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.07); }
+.progress-stats .num { font-size: 26px; }
+.progress-stats .hint { font-size: 12px; line-height: 1.25; }
+[data-theme="light"] .pg-num { color: var(--dot2); text-shadow: none; }
+[data-theme="light"] .progress-card .pill-badge.down { background: rgba(56, 180, 139, 0.16); color: #1f7a5c; }
+[data-theme="light"] .progress-stats { border-top-color: rgba(0, 0, 0, 0.07); }
+
+/* Something the check-in turned up, on the done screen */
+.done-finding { width: 100%; max-width: 380px; border-radius: 22px; padding: 12px 14px 10px; display: flex; flex-direction: column; gap: 4px; text-align: left; }
+.done-finding .section-label { margin: 0; font-size: 12px; }
+.done-finding .finding { padding: 4px 0; }
+
+/* A page's label sits in the middle of the bar, whatever is either side of it */
+.factor-page .top-bar { display: grid; grid-template-columns: 44px 1fr 44px; }
+.factor-page .top-bar > .eyebrow { text-align: center; justify-self: center; }

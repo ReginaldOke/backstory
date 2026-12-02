@@ -219,9 +219,9 @@ const miniStat = (v, label) => h('div', { class: 'mini-stat' }, h('span', { clas
 // ---------- Stress, sleep and eating: the check-in's own scores, read the same way ----------
 
 const SCORES = {
-  stressScore: { name: 'Stress', phrase: 'on days with more stress', palette: 'warm' },
-  sleepQuality: { name: 'Sleep', phrase: 'after better sleep', palette: 'cool' },
-  dietScore: { name: 'Eating', phrase: 'on days you ate better', palette: 'cool' },
+  stressScore: { name: 'Stress', phrase: 'on days with more stress', palette: 'warm', sides: ['Higher stress', 'Lower stress'] },
+  sleepQuality: { name: 'Sleep', phrase: 'after better sleep', palette: 'cool', sides: ['Better sleep', 'Worse sleep'] },
+  dietScore: { name: 'Eating', phrase: 'on days you ate better', palette: 'cool', sides: ['Ate better', 'Ate worse'] },
 };
 
 /** A score's page: what its higher days show against its lower, the two bars, and the days on Home's chart. */
@@ -256,7 +256,7 @@ export function ScoreView(ctx) {
     h('h1', { class: 'score-title' }, meta.name),
     h('section', { class: 'card glass stack' },
       h('p', { class: 'lead story' }, headline),
-      split ? compare(null, { best: { lag: 0, meanWith: split.meanMore, meanWithout: split.meanLess, delta: split.delta } }, ['Higher', 'Lower']) : null,
+      split ? compare(null, { best: { lag: 0, meanWith: split.meanMore, meanWithout: split.meanLess, delta: split.delta } }, meta.sides) : null,
       split ? rateLine({ name: meta.name }, split, { per: [1, `point of ${meta.name.toLowerCase()}`] }) : null),
     h('section', { class: 'card glass' },
       h('h2', {}, len >= 14 ? 'Last two weeks' : 'Since you started'),

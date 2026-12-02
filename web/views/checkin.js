@@ -9,11 +9,13 @@ import { sleepWord } from '../lib/labels.js';
 import { Body3D, RegionList, webglAvailable } from './body3d.js';
 import { quickAddFactor } from './factor.js';
 import { voiceSupported, startDictation } from '../lib/voice.js';
-import { askPermissions } from '../lib/native.js';
+import { askPermissions, askForReview } from '../lib/native.js';
 import { BUILT_IN, checkinSteps, autoAdvances, isSliderStep } from '../lib/checkin-steps.js';
 import { streakMilestone } from '../lib/milestones.js';
 import { Cheer, CHEER_TEXT, cheerPreview } from './cheer.js';
 import { painColour } from '../lib/pain-colour.js';
+import { allPatterns, newPatterns } from '../lib/pattern-list.js';
+import { findingRow } from './home.js';
 
 // Drafts survive leaving the survey (e.g. to add a factor or log a routine) within this session
 const drafts = new Map();
@@ -403,12 +405,38 @@ export function CheckinView(ctx) {
 
   function finish() {
     const seconds = Math.round((Date.now() - draft.startedAt) / 1000);
+    const before = new Set(allPatterns().map(p => p.id));
     R.checkins.save(date, { ...draft, durationSeconds: seconds });
     drafts.delete(date);
     askPermissions();
     if (fromDetail) { toast('Check-in updated'); leave(); return; }
-    root.replaceChildren(doneScreen());
+    const cheer = milestone(), found = worthSaying(before);
+    root.replaceChildren(doneScreen(cheer, found));
+    // Two or three weeks in, once the diary has been some use, and only on a good day: a streak to
+    // celebrate, something that helps, or pain no higher than the week's
+    const all = R.checkins.all();
+    const weekAvg = all.filter(e => e.date < date && e.date >= addDays(date, -7) && e.painScore != null).map(e => e.painScore);
+    const good = cheer || (found && !found.bad) || (draft.pain != null && weekAvg.length >= 3 && draft.pain <= weekAvg.reduce((a, b) => a + b, 0) / weekAvg.length);
+    if (date === today && all.length >= 12 && all[0].date <= addDays(today, -17) && good) setTimeout(askForReview, 1800);
   }
+
+  /**
+   * Something this check-in turned up, if there's anything big enough to mention: a pattern that wasn't
+   * there before it, else the lowest pain in a good while. Most days there's nothing, and nothing shows.
+   */
+  function worthSaying(before) {
+    const fresh = newPatterns().find(p => !before.has(p.id));
+    if (fresh) return { title: fresh.title, href: `#/insight/${fresh.id}`, bad: fresh.bad, kind: fresh.kind, label: 'New pattern' };
+    const pain = draft.pain;
+    if (pain == null || date !== today) return null;
+    // Back through the diary until a day hurt as little as today
+    const past = R.checkins.all().filter(e => e.date < date && e.painScore != null).reverse();
+    const lower = past.findIndex(e => e.painScore <= pain);
+    const days = daysBetweenDates(lower < 0 ? past.at(-1)?.date : past[lower].date, date);
+    if (past.length < 10 || days < 14) return null;
+    return { title: lower < 0 ? 'Your lowest pain since you started' : `Your lowest pain in ${days} days`, bad: false, kind: 'trend', label: 'Today' };
+  }
+  const daysBetweenDates = (a, b) => (a ? Math.round((parseDate(b) - parseDate(a)) / 86_400_000) : 0);
 
   /** The milestone today's check-in reached (the first ever, or a streak), the first time it's shown (or again later that day). */
   function milestone() {
@@ -421,7 +449,7 @@ export function CheckinView(ctx) {
     return m.id;
   }
 
-  function doneScreen(cheer = milestone()) {
+  function doneScreen(cheer = milestone(), found = null) {
     const streak = R.checkins.streak();
     const week = Array.from({ length: 7 }, (_, i) => addDays(today, i - 6));
     const [title, line] = CHEER_TEXT[cheer] ?? [];
@@ -433,6 +461,7 @@ export function CheckinView(ctx) {
       h('div', { class: 'done-words' },
         h('h1', {}, title ?? (streak > 1 ? `${streak}-day streak` : 'Day one')),
         line ? h('p', { class: 'cheer-line' }, line) : null),
+      found && !cheer ? h('div', { class: 'done-finding glass' }, h('span', { class: 'section-label' }, found.label), findingRow(found)) : null,
       h('div', { class: 'week-dots', 'aria-label': 'This week' }, week.map(d => h('span', { class: R.checkins.entryFor(d) ? 'on' : '' }, h('i'), h('small', {}, weekdayLetter(d))))),
       h('div', { class: 'stats-row' },
         stat(draft.pain ?? '–', '/10', 'Pain'),

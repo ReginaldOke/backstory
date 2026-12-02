@@ -2,13 +2,11 @@
 import { h } from '../lib/ui.js';
 import { localDate, parseDate, pad } from '../lib/dates.js';
 import * as R from '../lib/repos.js';
+import { painColour as shared, painRange } from '../lib/pain-colour.js';
 
-// Pain colour from the chart's own palettes, in three clean bands rather than blends (teal into amber
-// goes muddy): teal when it's low (0-3), amber in the middle (4-6), coral when it's high (7-10).
-const BANDS = [[3, '#74d4c0', '#3f9f92'], [6, '#f3b46e', '#d9824f'], [10, '#f4908a', '#d85f78']];
+// Pain colour on the diary's own scale, the same green to red as where it hurt and the Home chart
 export function painColour(p) {
-  const [, light, deep] = BANDS.find(([upTo]) => p <= upTo);
-  return { light, deep };
+  return shared()(p);
 }
 const dotStyle = p => { const c = painColour(p); return `--dot:${c.light};--dot2:${c.deep}`; };
 
@@ -54,7 +52,7 @@ export function PainCalendar({ month, onMonth, selected = null, onSelect }) {
     // One quiet line: the month in a number, and the colour scale as a single strip
     selected ? dayDetail(selected, changes.get(selected)) : h('div', { class: 'cal-foot' },
       h('span', { class: 'hint' }, avg ? `Average pain ${avg} · ${logged.length} check-in${logged.length === 1 ? '' : 's'}` : 'No check-ins this month'),
-      h('span', { class: 'cal-scale', 'aria-hidden': 'true' }, h('small', {}, '0'), h('i', { class: 'cal-strip' }), h('small', {}, '10'))));
+      h('span', { class: 'cal-scale', 'aria-hidden': 'true' }, h('small', {}, String(painRange().lo)), h('i', { class: 'cal-strip' }), h('small', {}, String(painRange().hi)))));
 }
 
 function dayDetail(date, change) {

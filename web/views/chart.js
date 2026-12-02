@@ -2,6 +2,7 @@
 // day names along the top with hairlines, a bright line on the selected day, and legend pills below.
 import { h, s } from '../lib/ui.js';
 import { dayLabel, parseDate } from '../lib/dates.js';
+import { painRange, PAIN_STOPS } from '../lib/pain-colour.js';
 
 let uid = 0;
 const DASH = 18;
@@ -65,6 +66,9 @@ export function TrendChart({ days, series, hidden = new Set(), onToggle = () => 
   const anchor = i => (roomy && i === 0 ? 'start' : roomy && i === n - 1 ? 'end' : 'middle');
   const labelX = i => x(i) + (anchor(i) === 'start' ? -left : anchor(i) === 'end' ? W - right : 0);
   const visible = series.filter(sr => !hidden.has(sr.key));
+  // Pain is coloured by how bad it is, on the diary's own scale: green at its lowest, red at its highest
+  const { lo, hi } = painRange();
+  const painStops = () => PAIN_STOPS.map((c, k) => s('stop', { offset: `${(k / (PAIN_STOPS.length - 1)) * 100}%`, 'stop-color': c }));
 
   const defs = s('defs', {},
     // Curves soften into the left and right edges; day labels sit outside the mask and stay crisp
@@ -79,6 +83,14 @@ export function TrendChart({ days, series, hidden = new Set(), onToggle = () => 
     // bounding-box filters and gradients
     s('filter', { id: `glow-${id}`, filterUnits: 'userSpaceOnUse', x: 0, y: 0, width: W, height: H },
       s('feGaussianBlur', { stdDeviation: 3.5, result: 'b' }), s('feMerge', {}, s('feMergeNode', { in: 'b' }), s('feMergeNode', { in: 'SourceGraphic' }))),
+    s('linearGradient', { id: `pain-${id}`, gradientUnits: 'userSpaceOnUse', x1: 0, x2: 0, y1: y(lo / 10), y2: y(hi / 10) }, painStops()),
+    // The area under it fades out downwards in the same colours
+    s('linearGradient', { id: `pain-fade-${id}`, x1: 0, y1: 0, x2: 0, y2: 1 },
+      s('stop', { offset: '0%', 'stop-color': '#fff', 'stop-opacity': 0.6 }),
+      s('stop', { offset: '55%', 'stop-color': '#fff', 'stop-opacity': 0.22 }),
+      s('stop', { offset: '100%', 'stop-color': '#fff', 'stop-opacity': 0 })),
+    s('mask', { id: `pain-mask-${id}`, maskContentUnits: 'objectBoundingBox' },
+      s('rect', { x: 0, y: 0, width: 1, height: 1, fill: `url(#pain-fade-${id})` })),
     series.map(sr => [
       s('linearGradient', { id: `fill-${sr.key}-${id}`, x1: 0, y1: 0, x2: 0, y2: 1 },
         s('stop', { offset: '0%', 'stop-color': sr.palette[0], 'stop-opacity': 0.6 }),
@@ -105,8 +117,9 @@ export function TrendChart({ days, series, hidden = new Set(), onToggle = () => 
     return {
       key: sr.key,
       // A lone first day is just its level line; the area starts once there's a curve
-      area: pts.length > 1 ? s('path', { class: `area${sr.key === 'pain' ? ' pain' : ''}`, fill: `url(#fill-${sr.key}-${id})`, d: `${line} L${pts.at(-1).x},${bottom} L${pts[0].x},${bottom} Z` }) : null,
-      line: line ? s('path', { class: `line${sr.key === 'pain' ? ' pain' : ''}`, stroke: sr.palette[0], filter: `url(#glow-${id})`, d: line }) : null,
+      area: pts.length > 1 ? s('path', { class: `area${sr.key === 'pain' ? ' pain' : ''}`, d: `${line} L${pts.at(-1).x},${bottom} L${pts[0].x},${bottom} Z`,
+        ...(sr.key === 'pain' ? { fill: `url(#pain-${id})`, mask: `url(#pain-mask-${id})` } : { fill: `url(#fill-${sr.key}-${id})` }) }) : null,
+      line: line ? s('path', { class: `line${sr.key === 'pain' ? ' pain' : ''}`, stroke: sr.key === 'pain' ? `url(#pain-${id})` : sr.palette[0], filter: `url(#glow-${id})`, d: line }) : null,
     };
   });
   const front = [...shapes.filter(sh => sh.key !== 'pain'), ...shapes.filter(sh => sh.key === 'pain')];
@@ -155,7 +168,7 @@ export function TrendChart({ days, series, hidden = new Set(), onToggle = () => 
     const val = h('strong');
     const btn = h('button', {
       type: 'button', class: `key${hidden.has(sr.key) ? '' : ' on'}`, 'aria-pressed': String(!hidden.has(sr.key)),
-      style: `--c:${sr.palette[0]}`, onclick: () => onToggle(sr.key),
+      style: sr.key === 'pain' ? `--c:${PAIN_STOPS.at(-1)};--key:linear-gradient(90deg,${PAIN_STOPS.join(',')})` : `--c:${sr.palette[0]}`, onclick: () => onToggle(sr.key),
     }, h('i', { 'aria-hidden': 'true' }), h('span', { class: 'key-name' }, sr.label), val);
     return { sr, btn, val };
   });
