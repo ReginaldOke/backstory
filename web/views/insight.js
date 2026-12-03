@@ -14,7 +14,7 @@ import { explainLag, explainCombo, subjectById, subjectPhrase, amountsOf, LATER 
 import { flareRunUp, routineShifts, weeklyPatterns, changeShifts, monthTrend, weekdayPattern, sameDayPatterns } from '../lib/patterns.js';
 import { markPatternSeen, WEEKDAYS } from '../lib/pattern-list.js';
 import { meaningfulChanges } from '../lib/routine-changes.js';
-import { painByDate } from '../lib/analysis.js';
+import { painByDate, derivedSplits } from '../lib/analysis.js';
 import { addDays, localDate, daysBetween, parseDate } from '../lib/dates.js';
 import { fmtAmount } from '../lib/labels.js';
 import { TrendChart, PALETTES, WARM, COOL } from './chart.js';
@@ -70,7 +70,7 @@ function lineFor(subject, data, dates, k = 0) {
   const max = Math.max(1, ...[...amounts.values()]);
   const at = i => amounts.get(dates[i]) || 0;
   const fmt = v => (subject.fmt ? subject.fmt(v) : fmtAmount(subject, v));
-  return { key: subject.id, label: subject.name, palette: subject.role === 'helper' ? COOL[(k + 1) % COOL.length] : WARM[(k + 3) % WARM.length],
+  return { key: subject.id, label: subject.name, palette: subject.role === 'helper' || subject.sparse ? COOL[(k + 1) % COOL.length] : WARM[(k + 3) % WARM.length],
     values: dates.map((_, i) => (subject.measureType === 'yesno' ? (at(i) ? 0.6 : 0.05) : 0.05 + (at(i) / max) * 0.85)), format: i => (at(i) ? fmt(at(i)) : 'none') };
 }
 
@@ -158,6 +158,14 @@ function lagPage(f, lag, data, today) {
     const hard = f.id === 'derived-intensity';
     if (d) return sameDayPage(f, { delta: d.delta, meanWith: d.more, meanWithout: d.less, cut: hard ? 2 : 0, days: 28,
       phrase: hard ? 'a hard workout' : 'exercise', label: hard ? 'Hard workouts' : 'Days you exercise', other: hard ? 'Easier workouts' : 'Rest days' }, data, today);
+    // Steps and hours of sleep from Apple Health: the same split as their row in Patterns, days with more
+    // against days with less, over the last four weeks
+    const split = derivedSplits(data, today).find(x => x.subject.id === f.id)?.split;
+    if (f.sparse && split) {
+      const more = f.id === 'derived-steps' ? ['More steps', 'Fewer steps'] : ['More sleep', 'Less sleep'];
+      return sameDayPage(f, { delta: split.delta, meanWith: split.meanMore, meanWithout: split.meanLess, cut: split.cut, days: 28,
+        phrase: f.phrase, label: more[0], other: more[1] }, data, today);
+    }
   }
   const x = f && explainLag(f, data, lag, today);
   if (!x) return null;

@@ -75,6 +75,9 @@ export function openPainMap() {
     const ranges = chartRanges(daysBetween(first, today) + 1);
     // A month to start with, or the next longest where there's no month
     let range = ranges.find(([v]) => v >= 30)?.[0] ?? ranges.at(-1)?.[0] ?? 7;
+    // Or the one picked last time, while there's history for it
+    const saved = R.settings().painMapRange;
+    if (saved != null && ranges.some(([v]) => v === saved)) range = saved;
     // One scale for the days and the spots on the body, so the same pain is the same colour in both
     const colour = painColour();
     let steps = [], at = -1, timer = 0;
@@ -294,6 +297,7 @@ export function openPainMap() {
     const drawPicker = () => picker.replaceChildren(rangePicker(ranges, range, v => {
       stop();
       range = v;
+      R.setSettings({ painMapRange: v }, { quiet: true });
       build();
       show();
       drawPicker();

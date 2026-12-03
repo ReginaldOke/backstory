@@ -60,6 +60,8 @@ function sectionOrder() {
 
 export function HomeView(ctx) {
   ui.drawn = null; // a fresh visit draws the chart in again
+  // The chart opens on the range and view last picked, even after the app was closed
+  if (!ui.restored) { ui.range = R.settings().chartRange ?? ui.range; ui.view = R.settings().chartView ?? ui.view; ui.restored = true; }
   // Header, notices and sections are built once and filled on each render, so a notice that's
   // sliding in isn't restarted by the periodic redraw
   const head = h('div', { class: 'home-head' });
@@ -315,7 +317,7 @@ function viewToggle() {
   const cal = ui.view === 'calendar';
   const btn = h('button', {
     type: 'button', class: 'icon-btn glass view-toggle', 'aria-label': cal ? 'Show chart' : 'Show calendar', title: cal ? 'Chart' : 'Calendar',
-    onclick: () => { ui.view = cal ? 'chart' : 'calendar'; ui.day = null; rerender(); },
+    onclick: () => { ui.view = cal ? 'chart' : 'calendar'; ui.day = null; R.setSettings({ chartView: ui.view }, { quiet: true }); rerender(); },
   });
   btn.innerHTML = cal ? CHART_ICON : CAL_ICON;
   return btn;
@@ -480,7 +482,7 @@ function trendCard(today) {
 
 /** The range control for Trends: changing it redraws Home. */
 function rangeControl(ranges) {
-  return rangePicker(ranges, ui.range, v => { ui.range = v; rerender(); });
+  return rangePicker(ranges, ui.range, v => { ui.range = v; R.setSettings({ chartRange: v }, { quiet: true }); rerender(); });
 }
 
 // Chart lines that aren't stressors or helpers; the user's own sliders are 'c:<id>'
@@ -619,7 +621,7 @@ function patternsCard(today) {
     ...scoreSplits(data, today).map(x => ({ name: x.name, href: `#/score/${x.key}`, delta: x.split.delta, early: x.split.early, phrase: SCORE_PHRASE[x.key],
       weight: patternWeight(x.split.delta, Math.min(x.split.nMore, x.split.nLess), x.split.nMore + x.split.nLess) })),
     // Exercise and how hard it was (from routines and Apple Health), steps and hours of sleep
-    ...derivedSplits(data, today).map(x => ({ name: x.subject.name, href: x.subject.sparse ? null : `#/insight/lag.${x.subject.id}.0`, delta: x.split.delta, early: x.split.early, phrase: `on days with ${x.subject.phrase}`,
+    ...derivedSplits(data, today).map(x => ({ name: x.subject.name, href: `#/insight/lag.${x.subject.id}.0`, delta: x.split.delta, early: x.split.early, phrase: `on days with ${x.subject.phrase}`,
       weight: patternWeight(x.split.delta, Math.min(x.split.nMore, x.split.nLess), x.split.nMore + x.split.nLess, x.daysSince) })),
   ].filter(a => a && a.weight != null && Math.abs(a.delta) >= 0.05);
   // Ranked by how much each counts, so what's logged on most days comes before what's logged once or twice
