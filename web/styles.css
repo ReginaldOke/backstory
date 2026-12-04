@@ -2742,7 +2742,7 @@ body.lens-open { overflow: hidden; }
 }
 
 /* The headline, in the same serif as the site; the old one slides out as the new one comes in */
-.lens-head { display: grid; align-items: start; min-height: 156px; padding-top: 18px; touch-action: none; }
+.lens-head { display: grid; align-items: start; min-height: 132px; padding-top: 14px; touch-action: none; }
 .lens-card { grid-area: 1 / 1; text-align: center; display: flex; flex-direction: column; align-items: center; animation: lens-card-in .7s var(--ease-out) both; }
 .lens-card > * { animation: lens-rise .75s var(--ease-out) both; }
 .lens-card > :nth-child(2) { animation-delay: .07s; }
@@ -2755,7 +2755,7 @@ body.lens-open { overflow: hidden; }
 @keyframes lens-rise { from { opacity: 0; transform: translateY(8px); } }
 .lens-kicker { margin-bottom: 8px; font-size: 10.5px; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; color: color-mix(in srgb, var(--tone, #8b96c8) 80%, var(--l-ink)); }
 .lens-title { margin: 0; color: #fff; font: 400 clamp(28px, 8.4vw, 40px)/1.08 'Italiana', serif; letter-spacing: 0.005em; text-wrap: balance; max-width: 15ch; -webkit-text-stroke: .35px currentColor; }
-.lens-sub { margin: 10px 0 0; font-size: 14.5px; line-height: 1.42; color: rgba(235, 235, 245, 0.7); max-width: 34ch; text-wrap: balance; }
+.lens-sub { margin: 10px 0 0; font-size: 14.5px; line-height: 1.42; color: rgba(235, 235, 245, 0.7); max-width: 44ch; text-wrap: pretty; }
 .lens-quote { margin: 8px 0 0; max-width: 32ch; font-size: 14px; font-style: italic; line-height: 1.4; color: var(--l-ink-2); opacity: .85; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .lens-action {
   display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; height: 36px; padding: 0 14px 0 16px; border-radius: var(--r-pill);
@@ -2830,7 +2830,7 @@ body.lens-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .lens-svg .arch, .lens-svg .pulse.go, .lens-grab { animation: none; } }
 
 /* The day, in full, below the chart: a chevron above the dots says there's more below */
-.lens-grab { justify-self: center; width: 44px; height: 26px; border: 0; padding: 0; background: none; color: var(--l-ink); opacity: .45; display: grid; place-items: center; cursor: pointer; animation: lens-hint 1.6s 2.2s ease-in-out 2 both; }
+.lens-grab { justify-self: center; width: 44px; height: 24px; margin-top: 2px; border: 0; padding: 0; background: none; color: var(--l-ink); opacity: .45; display: grid; place-items: center; cursor: pointer; animation: lens-hint 1.6s 2.2s ease-in-out 2 both; }
 .lens-grab:active { opacity: .8; }
 @keyframes lens-hint { 0%, 100% { transform: none; } 50% { transform: translateY(5px); } }
 .lens-dayview { position: relative; padding: 18px 22px calc(env(safe-area-inset-bottom) + 48px); max-width: 560px; margin: 0 auto; }
@@ -2845,15 +2845,16 @@ body.lens-open { overflow: hidden; }
 .dp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 /* Where it hurt: the small figure, from behind, with the day's spots glowing on it, beside their names */
 .dp-park { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
-.dp-where.with-body { display: grid; grid-template-columns: 120px 1fr; align-items: center; gap: 14px; }
+.dp-where.with-body { display: grid; grid-template-columns: minmax(120px, 42%) 1fr; align-items: center; gap: 18px; }
 .dp-where.with-body .dp-chips { flex-direction: column; align-items: flex-start; }
-.dp-body3d { height: 200px; border-radius: 22px; overflow: hidden; background: radial-gradient(70% 60% at 50% 45%, rgba(255, 255, 255, 0.07), transparent 75%); }
+.dp-body3d { height: 230px; border-radius: 22px; overflow: hidden; background: radial-gradient(70% 60% at 50% 45%, rgba(255, 255, 255, 0.07), transparent 75%); }
 .dp-body3d .body3d-wrap, .dp-body3d .body3d { height: 100%; }
 .dp-body3d .body3d { pointer-events: none; }
 .dp-body3d .body3d-chips, .dp-body3d .body3d-label { display: none; }
 [data-theme="light"] .dp-body3d { background: radial-gradient(70% 60% at 50% 45%, rgba(0, 0, 0, 0.05), transparent 75%); }
 /* The check-in's glass sliders, small and still */
-.dp-pills { display: flex; flex-wrap: wrap; gap: 18px; }
+/* Spread across the width, each in an even column, so the row sits balanced */
+.dp-pills { display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); justify-items: center; gap: 14px 8px; margin-top: 26px; }
 .dp-pill-wrap { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 52px; }
 .dp-pill {
   position: relative; width: 48px; height: 112px; border-radius: 24px; overflow: hidden; margin-bottom: 8px;
@@ -2882,9 +2883,34 @@ body.lens-open { overflow: hidden; }
 .dp-stat span { font-size: 12px; color: var(--l-ink-3); }
 .dp-text, .dp-line, .dp-empty { margin: 0; font-size: 15px; line-height: 1.45; color: var(--l-ink-2); }
 .dp-empty { margin: 6px 0 4px; }
-.dp-edit { margin-top: 24px; }
+.dp-edit { margin-top: 28px; }
+.dp-section .dp-chips { justify-content: flex-start; }
 [data-theme="light"] .dp-chip, [data-theme="light"] .dp-stat { background: rgba(0, 0, 0, 0.04); border-color: rgba(0, 0, 0, 0.06); }
 [data-theme="light"] 
+/* The ••• at the end of the key */
+.lens-key-add { flex: none; align-self: center; margin-left: 2px; }
+/* Short screens (iPhone SE and the like): smaller words and controls, so the chart keeps most of the height */
+@media (max-height: 760px) {
+  .lens-ui { padding-top: calc(env(safe-area-inset-top) + 4px); grid-template-rows: auto auto minmax(200px, 1fr) auto auto auto; }
+  .lens-btn { width: 36px; height: 36px; }
+  .lens-btn svg { width: 16px; height: 16px; }
+  .lens-pills button { height: 30px; padding: 0 9px; font-size: 10px; }
+  .lens-head { min-height: 0; padding-top: 8px; }
+  .lens-kicker { margin-bottom: 4px; font-size: 9.5px; }
+  .lens-title { font-size: clamp(22px, 6.6vw, 28px); }
+  .lens-sub { margin-top: 6px; font-size: 13px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+  .lens-quote { display: none; }
+  .lens-action { margin-top: 8px; height: 32px; font-size: 13px; padding: 0 12px 0 14px; }
+  .lens-legend { min-height: 30px; padding-top: 2px; }
+  .lens-key { height: 28px; font-size: 12px; padding: 0 8px; }
+  .lens-pager { height: 22px; }
+  .lens-grab { height: 18px; margin-top: 0; }
+}
+@media (max-height: 640px) {
+  .lens-sub { -webkit-line-clamp: 2; }
+  .lens-kicker { display: none; }
+}
+
 /* Light: the same view on the app's warm paper, lines drawn without the glow they need on black */
 [data-theme="light"] .lens {
   --l-bg: #f3efe9; --l-ink: #1d1c1f; --l-ink-2: rgba(29, 28, 31, 0.64); --l-ink-3: rgba(29, 28, 31, 0.42);

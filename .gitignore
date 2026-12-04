@@ -19,3 +19,4 @@ ios/DerivedData-*/
 
 # Test moments with sample data, for this Mac only
 web/.qa/
+audit/

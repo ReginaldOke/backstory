@@ -122,8 +122,8 @@ export function storyOf(data, factors, today) {
   const linked = c => Math.abs(c.r) >= LINK_MIN && c.p < LINK_P;
   const lines = tested.filter(linked).sort((a, b) => a.p - b.p).slice(0, LINES).map(asLine);
   // Everything else recorded stays on the chart as context: drawn softly, brought forward on a day it was
-  // out of the ordinary, but never called a link (sure: null). Closest to pain first, up to six lines in all.
-  const context = tested.filter(c => !lines.some(l => l.id === c.id)).sort((a, b) => a.p - b.p).slice(0, Math.max(0, 6 - lines.length))
+  // out of the ordinary, but never called a link (sure: null). Closest to pain first, up to twelve in all; the view shows six unless more are switched on.
+  const context = tested.filter(c => !lines.some(l => l.id === c.id)).sort((a, b) => a.p - b.p).slice(0, Math.max(0, 12 - lines.length))
     .map(c => ({ ...asLine(c), sure: null }));
   const all = [...lines, ...context];
 
@@ -257,7 +257,7 @@ const when = (back, l) => `${['on a day with', 'the day after', 'two days after'
  * Returns { text, items: [{ id, day }] }: the sentence says which way each went and when, and the view
  * brings forward exactly the lines it names. skip: a line already named in the headline.
  */
-function standout(lines, k, dir, skip) {
+export function standout(lines, k, dir, skip) {
   const items = [];
   for (const l of lines) {
     if (l.id === skip || items.length >= 2) continue;

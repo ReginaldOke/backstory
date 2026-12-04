@@ -30,13 +30,13 @@ export function dayContent(date, body = null) {
   const pc = painColour();
   const title = parseDate(date).toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
   const head = h('header', { class: 'dp-head' },
-    h('div', {}, h('span', { class: 'dp-eyebrow' }, date === today ? 'Today' : date === localDate(new Date(Date.now() - 864e5)) ? 'Yesterday' : 'Check-in'), h('h2', { class: 'dp-date' }, title)),
+    h('div', {}, date === today || date === localDate(new Date(Date.now() - 864e5)) ? h('span', { class: 'dp-eyebrow' }, date === today ? 'Today' : 'Yesterday') : null, h('h2', { class: 'dp-date' }, title)),
     e?.painScore != null ? h('div', { class: 'dp-pain', style: `--c:${pc(e.painScore).deep}` }, h('strong', {}, `${e.painScore}`), h('span', {}, '/10')) : null);
 
   if (!e) {
     return h('div', { class: 'dp-body' }, head,
       h('p', { class: 'dp-empty' }, 'No check-in this day.'),
-      date <= today ? h('a', { class: 'lens-action', href: `#/checkin?date=${date}` }, 'Check in', h('span', { 'aria-hidden': 'true' }, '›')) : null);
+      date <= today ? h('a', { class: 'btn primary wide dp-edit', href: `#/checkin?date=${date}` }, 'Check in') : null);
   }
 
   // Where it hurt: each place once, at its worst
@@ -98,10 +98,10 @@ export function dayContent(date, body = null) {
   return h('div', { class: 'dp-body' }, head,
     where.length ? h('div', { class: `dp-where${body && marks.length ? ' with-body' : ''}` }, body && marks.length ? h('div', { class: 'dp-body3d' }, body) : null, h('div', { class: 'dp-chips' }, where)) : null,
     e.notes ? h('blockquote', { class: 'dp-note' }, e.notes) : null,
-    section('How it went', scores.length ? h('div', { class: 'dp-pills' }, scores) : null),
+    scores.length ? h('div', { class: 'dp-pills' }, scores) : null,
     section('What you did', did.length || routines.length ? h('div', { class: 'dp-chips' }, did, routines) : null),
     section('Apple Health', health.length ? h('div', { class: 'dp-stats' }, health) : null),
     section('Flares', flares),
     section('Meals', e.meals ? h('p', { class: 'dp-text' }, e.meals) : null),
-    h('a', { class: 'lens-action dp-edit', href: `#/checkins/${date}` }, 'Open this check-in', h('span', { 'aria-hidden': 'true' }, '›')));
+    h('a', { class: 'btn glass wide dp-edit', href: `#/checkins/${date}` }, 'Open check-in'));
 }

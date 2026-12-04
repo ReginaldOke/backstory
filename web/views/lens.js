@@ -4,11 +4,11 @@
 // layers sit apart in depth, so the chart tilts and peels like a stack of glass. Drag the days to move
 // through them; let go and it settles on the next moment. Three ways to look: Moments (flares, unusual days,
 // the calmest stretch, now), Links (each thing that moves with pain) and Patterns (what's emerging).
-import { h, s, toast, vibrate } from '../lib/ui.js';
+import { h, s, toast, vibrate, sheet } from '../lib/ui.js';
 import * as R from '../lib/repos.js';
 import { localDate, parseDate, daysBetween } from '../lib/dates.js';
 import { painRange, painColour, PAIN_STOPS } from '../lib/pain-colour.js';
-import { storyOf, liveSignal, weekTrend } from '../lib/story.js';
+import { storyOf, liveSignal, weekTrend, standout } from '../lib/story.js';
 import { findingsOf } from '../lib/findings.js';
 import { meaningfulChanges } from '../lib/routine-changes.js';
 import { painRisks, flareEpisodes } from '../lib/analysis.js';
@@ -216,7 +216,9 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
       body: `${avg != null ? `Pain averaged ${avg}` : ''}${flares ? `, with ${flares} flare-up${flares === 1 ? '' : 's'}` : ''}.`,
     };
   })();
-  const stop = () => (overview ? overviewStop : stops[lens][index[lens]]);
+  // Scrolled freely to a day that isn't one of the moments: it says what that day was
+  let free = null;
+  const stop = () => (overview ? overviewStop : free ?? stops[lens][index[lens]]);
   // Everything that moves is a number eased toward a target: where the middle of the screen is (in days),
   // how wide a day is, the tilt and the gap between layers, how far the chart has come in, and each line's brightness
   const v = { center: n - 1, dayW: 40, tilt: 0, peel: 0, ui: 0, lead: new Map(), drag: 0, morph: 1 };
@@ -322,7 +324,7 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
   }
   const ui = h('div', { class: 'lens-ui' },
     h('div', { class: 'lens-top' }, closeBtn, pillBar.children.length > 1 ? pillBar : h('span'), playBtn),
-    head, stage, legend, grabber, pager);
+    head, stage, legend, pager, grabber);
   const scroller = h('div', { class: 'lens-scroll' }, ui, daySection);
   const root = h('div', { class: 'lens', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Your chart, full screen' }, sky, scroller, bodyPark);
   document.body.append(root);
@@ -536,6 +538,21 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
     legend.append(b);
     return [it.id, b];
   }));
+  // •••: every line there is, each with a switch to keep it on the chart (remembered), as on Home
+  const pinned = new Set(R.settings().lensPinned ?? []);
+  const more = h('button', { type: 'button', class: 'key-add lens-key-add', 'aria-label': 'Choose what the chart shows', onclick: () => openLines() }, '•••');
+  legend.append(more);
+  function openLines() {
+    sheet(() => h('div', { class: 'stack data-sheet' },
+      h('h2', {}, 'Chart data'),
+      h('div', { class: 'data-list' }, drawn.map(l => h('label', { class: 'data-row' },
+        h('i', { class: 'data-swatch', style: `--c:${hue.get(l.id)}`, 'aria-hidden': 'true' }),
+        h('span', { class: 'grow' }, l.name, l.sure ? h('span', { class: 'hint block' }, `${l.sure} link with pain`) : null),
+        h('input', {
+          type: 'checkbox', class: 'switch', checked: pinned.has(l.id), 'aria-label': `Show ${l.name}`,
+          onchange: e => { e.target.checked ? pinned.add(l.id) : pinned.delete(l.id); R.setSettings({ lensPinned: [...pinned] }, { quiet: true }); legendKey = ''; leadTo(400); },
+        }))))), { tall: true });
+  }
   function paintLegend(cur) {
     const key = `${cur}|${lens}|${[...v.lead].map(([k, o]) => `${k}${o > 0.5 ? 1 : o > 0.05 ? 0 : '-'}`).join()}`;
     if (key === legendKey) return;
@@ -544,7 +561,7 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
     keyEls.get('pain').lastChild.textContent = day.pain == null ? '' : `${day.pain}/10`;
     for (const l of drawn) {
       const el = keyEls.get(l.id), o = v.lead.get(l.id) ?? 0;
-      el.hidden = lens === 'links' && o < 0.05;
+      el.hidden = o < 0.05;
       el.classList.toggle('dim', o < 0.5);
       // Values only for the lines in play; the rest are just their names, ready to be tapped forward
       el.lastChild.textContent = l.raw[cur] == null || o < 0.5 ? '' : l.fmt(l.raw[cur]);
@@ -553,6 +570,7 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
 
   // ----- Moving between stops -----
   function frameOf(st) {
+    if (st.frame === 'free') return { center: st.i, dayW: v.dayW };
     if (st.frame === 'span') {
       const [a, b] = st.span;
       return { center: (a + b) / 2, dayW: clamp((W * (st.kind === 'calm' ? 0.62 : 0.86)) / Math.max(1, b - a), 2, 64) };
@@ -566,7 +584,8 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
     // The other things the words above name (what stood out that day) come part way forward; nothing
     // lights up that the copy doesn't explain
     const st = stop(), named = new Set(overview ? [] : st.relevant ?? []);
-    const target = new Map(drawn.map(l => [l.id, l.id === focusId ? 1 : lens === 'links' ? 0 : named.has(l.id) ? 0.6 : 0.14]));
+    // Lines switched on in ••• stay bright; past the first six, a line shows only when it's on or named
+    const target = new Map(drawn.map((l, k) => [l.id, l.id === focusId ? 1 : pinned.has(l.id) ? 0.85 : lens === 'links' ? 0 : named.has(l.id) ? 0.6 : k >= 6 ? 0 : 0.14]));
     const from = new Map(v.lead);
     tweens.set('lead', { custom: t => { for (const [k, o] of target) v.lead.set(k, (from.get(k) ?? 0) + (o - (from.get(k) ?? 0)) * t); }, t0: performance.now(), ms, ease: easeOut, res: () => {} });
   }
@@ -610,6 +629,16 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
   }
   function step(d, ms = 1000, ease = easeInOut, vel = null) {
     if (overview) return diveAt(v.center, d);
+    if (free) {
+      const list = stops[lens], c = v.center;
+      const j = d > 0 ? list.findIndex(x => frameOf(x).center > c + 0.5) : list.map(x => frameOf(x).center < c - 0.5).lastIndexOf(true);
+      free = null;
+      if (j < 0) { show(0, 650, easeOut, vel); return false; }
+      index[lens] = j;
+      vibrate(8);
+      show(d, ms, ease, vel);
+      return true;
+    }
     const list = stops[lens], j = clamp(index[lens] + d, 0, list.length - 1);
     if (j === index[lens]) { show(0, 650, easeOut, vel); return false; }
     index[lens] = j;
@@ -630,6 +659,7 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
     if (d > 0 && list[j].i < day - 0.5) j = Math.min(list.length - 1, j + 1);
     if (d < 0 && list[j].i > day + 0.5) j = Math.max(0, j - 1);
     overview = false;
+    free = null;
     lens = 'moments';
     root.classList.remove('deep');
     index.moments = j;
@@ -637,7 +667,29 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
     show(d, 1000, easeOut);
     return true;
   }
+  /** A day that isn't a moment: its pain against your usual, and whatever stood out, with those lines lit. */
+  const usualPain = (() => { const ps = story.days.map(d => d.pain).filter(p => p != null).sort((a, b) => a - b); return ps.length ? ps[ps.length >> 1] : 0; })();
+  function freeAt(k) {
+    const day = story.days[k], p = day?.pain;
+    const dir = p == null ? 0 : Math.sign(p - usualPain);
+    const extra = p == null ? { text: '', items: [] } : standout(drawn, k, dir || 1);
+    free = {
+      id: `day.${k}`, kind: 'day', frame: 'free', i: k, tone: dir > 0 ? 'bad' : dir < 0 ? 'good' : 'now',
+      title: p == null ? 'No check-in this day' : dir === 0 ? `A usual day, ${p}/10` : `${dir > 0 ? 'A harder' : 'An easier'} day than usual, ${p}/10`,
+      body: p == null ? '' : extra.text || 'Nothing you logged stood out.',
+      relevant: extra.items.map(x => x.id), lineId: extra.items[0]?.id,
+      callout: p == null ? null : extra.items[0] ? { from: { line: extra.items[0].id, i: extra.items[0].day }, to: { i: k }, text: `${p}/10` } : { to: { i: k }, text: `${p}/10` },
+    };
+    emphasis = null;
+    leadTo(500);
+    tag.textContent = free.callout?.text ?? '';
+    tagSize = null;
+    setHead(free, 0);
+    [...dots.children].forEach(x => x.classList.remove('on'));
+    count.textContent = '';
+  }
   function setLens(k) {
+    free = null;
     if (overview && k === lens) { setOverview(false); return; }
     overview = false;
     if (k === lens || !stops[k].length) return;
@@ -810,9 +862,22 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
       return;
     }
     // A quick flick settles in time with the finger; a slow drag past a sixth of the screen eases there
-    // A flick (or a drag past a sixth of the screen) goes on to the next moment that way; less settles back
-    if (Math.abs(vx) > 0.35 || Math.abs(dx) > W / 6) step(dx > 0 ? -1 : 1, 900, easeOut, vel);
-    else show(0, 600, easeOut, vel);
+    // Glide on at the finger's speed. Coming to rest near a moment, it settles onto it (gently, from the
+    // speed it had); anywhere else it stays, and the words above tell that day
+    const tau = 325, rest = clamp(v.center + vel * tau, 0, n - 1);
+    const reach = Math.max(1.2, 46 / v.dayW);
+    let near = -1, best = Infinity;
+    stops[lens].forEach((x, j) => { const dist = Math.abs(frameOf(x).center - rest); if (dist < best) { best = dist; near = j; } });
+    if (near >= 0 && best <= reach) {
+      const dir = Math.sign(near - index[lens]) || 0;
+      if (near !== index[lens] || free) vibrate(8);
+      free = null;
+      index[lens] = near;
+      show(dir, 900, easeOut, vel);
+    } else {
+      tween('center', rest, tau * 5, t => (1 - Math.exp(-5 * t)) / (1 - Math.exp(-5)));
+      freeAt(Math.round(rest));
+    }
   };
   for (const el of [stage, head, pager]) {
     el.addEventListener('pointerdown', grab);
