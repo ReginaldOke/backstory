@@ -197,6 +197,7 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
     return near.reduce((t, [j, k]) => t + l.values[j] * k, 0) / near.reduce((t, [, k]) => t + k, 0);
   })]));
   const trend = weekTrend(story.days);
+  const usualPain = (() => { const ps = story.days.map(d => d.pain).filter(p => p != null).sort((a, b) => a - b); return ps.length ? ps[ps.length >> 1] : 0; })();
 
   // ----- State -----
   let lens = stops[startLens]?.length ? startLens : 'moments';
@@ -226,11 +227,19 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
   // After a swipe, the days ride a spring that starts at the finger's own speed, so letting go never
   // lurches; it settles critically damped (no bounce). Other moves (buttons, keys, the tour) use tweens.
   const springs = new Map();
-  const springTo = (key, to, vel = 0) => { tweens.delete(key); springs.set(key, { to, vel }); };
   const tween = (key, to, ms, ease = easeInOut, delay = 0) => new Promise(res => {
     springs.delete(key);
     tweens.set(key, { from: v[key], to, t0: performance.now() + delay, ms: REDUCED ? Math.min(ms, 260) : ms, ease, res });
   });
+  // A glide: slows like an iOS scroll (an exponential decay) from the finger's own speed, and comes to
+  // rest exactly on its target. With no speed to match, it simply eases there.
+  const DECAY = 5, decay = t => (1 - Math.exp(-DECAY * t)) / (1 - Math.exp(-DECAY)), SLOPE = DECAY / (1 - Math.exp(-DECAY));
+  function glide(to, vel = 0) {
+    const far = to - v.center;
+    const ms = Math.abs(vel) > 2e-4 && Math.sign(vel) === Math.sign(far) ? clamp((far * SLOPE) / vel, 280, 1500) : clamp(420 + Math.abs(far) * v.dayW * 0.9, 420, 900);
+    tween('center', to, ms, decay);
+    return ms;
+  }
   let touring = null, closing = false, emphasis = null; // emphasis: a line brought forward from the key
 
   // ----- DOM -----
@@ -382,7 +391,15 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
   })());
   const fmtDow = new Intl.DateTimeFormat(undefined, { weekday: 'short' }), fmtMon = new Intl.DateTimeFormat(undefined, { month: 'short' });
 
-  let lastRings = '', tagSize = null;
+  let ringFor = null, tagSize = null;
+  const markLine = s('line', { class: 'mark' });
+  rings.before(markLine);
+  // Where a finding's dot sits: on the pain line at the day it settles on (the nearest day with a score)
+  const dotDay = x => {
+    const c = clamp(Math.round(frameOf(x).center), 0, n - 1);
+    for (let d = 0; d < n; d++) for (const k of [c - d, c + d]) if (story.days[k]?.pain != null) return k;
+    return c;
+  };
   function draw() {
     placeBox();
     painGrad.setAttribute('y1', yPain(lo)); painGrad.setAttribute('y2', yPain(hi));
@@ -418,6 +435,9 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
     for (const L of lineLayers) {
       const op = v.lead.get(L.l.id) ?? 0;
       L.el.style.opacity = op.toFixed(3);
+      // A line that's off takes no layer at all, which keeps a phone's frames light
+      const off = op < 0.005;
+      if (L.off !== off) { L.off = off; L.el.style.display = off ? 'none' : ''; }
       // Off in the key: a faint hairline, no glow or fill, so it's there for context without competing
       L.el.classList.toggle('faint', op < 0.4);
       if (op < 0.005) continue;
@@ -435,28 +455,24 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
     const pd = curve(pp);
     for (const el of [painStroke, painGlow, painCore]) el.setAttribute('d', pd);
     painArea.setAttribute('d', pp.length > 1 ? `${pd} L${pp.at(-1).x},${B.bottom} L${pp[0].x},${B.bottom} Z` : '');
-    // Rings on pain where the other moments are, so there's always somewhere to go next; lit days for a pattern
-    let r = '';
-    if ((lens === 'moments' || overview) && v.ui > 0.01) {
-      stops.moments.forEach((m, j) => {
-        const p = pointOf('pain', m.i);
-        if (!p || (!overview && lens === 'moments' && j === index.moments) || p.x < -20 || p.x > W + 20) return;
-        r += `<circle class="ring" cx="${p.x}" cy="${p.y}" r="5" style="--c:${pc(story.days[m.i].pain).deep}" opacity="${v.ui}" filter="url(#lens-bead)"/>`;
-      });
+    // A dot on pain at each finding in this view, and nowhere else: the places a swipe can land
+    const list = overview ? stops.moments : stops[lens];
+    if (ringFor !== list) {
+      ringFor = list;
+      rings.replaceChildren(...list.map(x => {
+        const k = dotDay(x), c = s('circle', { class: 'ring', r: 5, filter: 'url(#lens-bead)' });
+        c.style.setProperty('--c', pc(story.days[k]?.pain ?? usualPain).deep);
+        return c;
+      }));
     }
-    if (st.weekday != null || st.flares) {
-      for (let i = a; i <= b; i++) {
-        const p = pointOf('pain', i);
-        if (!p) continue;
-        const lit = st.weekday != null ? parseDate(story.days[i].date).getDay() === st.weekday : stops.moments.some(m => m.kind === 'flare' && m.i === i);
-        if (lit) r += `<circle class="lit" cx="${p.x}" cy="${p.y}" r="5" style="--c:${pc(story.days[i].pain).deep}" opacity="${v.ui}" filter="url(#lens-bead)"/><circle class="lit-core" cx="${p.x}" cy="${p.y}" r="1.8" opacity="${v.ui}"/>`;
-      }
-    }
-    if (st.mark != null) {
-      const x = xAt(st.mark);
-      r += `<line class="mark" x1="${x}" x2="${x}" y1="${B.top - 10}" y2="${B.bottom}" opacity="${v.ui}"/>`;
-    }
-    if (r !== lastRings) { rings.innerHTML = r; lastRings = r; }
+    [...rings.children].forEach((c, j) => {
+      const p = pointOf('pain', dotDay(list[j]));
+      const hide = !p || p.x < -20 || p.x > W + 20 || (!overview && !free && j === index[lens]);
+      c.style.display = hide ? 'none' : '';
+      if (!hide) setAttrs(c, { cx: p.x.toFixed(1), cy: p.y.toFixed(1), opacity: v.ui.toFixed(3) });
+    });
+    markLine.style.display = st.mark == null ? 'none' : '';
+    if (st.mark != null) { const x = xAt(st.mark).toFixed(1); setAttrs(markLine, { x1: x, x2: x, y1: B.top - 10, y2: B.bottom, opacity: v.ui.toFixed(3) }); }
 
     // A forecast: a dashed step from the last check-in to the likely score, over a band of its likely range
     const fc = st.forecast;
@@ -609,8 +625,9 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
     const f = frameOf(st);
     const far = Math.abs(f.center - v.center) * Math.min(v.dayW, f.dayW);
     const dur = clamp(ms + far * 0.25, ms, ms + 600);
-    if (vel != null) { springTo('center', f.center, vel); springTo('dayW', f.dayW, 0); } else { tween('center', f.center, dur, ease); tween('dayW', f.dayW, dur, ease); }
-    leadTo(dur * 0.7);
+    let took = dur;
+    if (vel != null) { took = glide(f.center, vel); tween('dayW', f.dayW, took, easeOut); } else { tween('center', f.center, dur, ease); tween('dayW', f.dayW, dur, ease); }
+    leadTo(took * 0.7);
     tag.textContent = st.callout?.text ?? (st.forecast ? (st.forecast.lo === st.forecast.hi ? `About ${st.forecast.lo}/10` : `${st.forecast.lo} to ${st.forecast.hi}/10`) : '');
     tagSize = null;
     setHead(st, dir);
@@ -667,16 +684,20 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
     show(d, 1000, easeOut);
     return true;
   }
-  /** A day that isn't a moment: its pain against your usual, and whatever stood out, with those lines lit. */
-  const usualPain = (() => { const ps = story.days.map(d => d.pain).filter(p => p != null).sort((a, b) => a - b); return ps.length ? ps[ps.length >> 1] : 0; })();
+  /**
+   * A day that isn't one of the findings. It only gets words when it earns them: a flare logged, pain well
+   * off your usual, or a harder or easier day with something that stood out. Any other day just shows its score.
+   */
   function freeAt(k) {
     const day = story.days[k], p = day?.pain;
-    const dir = p == null ? 0 : Math.sign(p - usualPain);
-    const extra = p == null ? { text: '', items: [] } : standout(drawn, k, dir || 1);
+    const off = p == null ? 0 : p - usualPain, dir = Math.sign(off);
+    const extra = p == null || !dir ? { text: '', items: [] } : standout(drawn, k, dir);
+    const flared = R.flares.onDate(day.date).length > 0;
+    const worth = p != null && (flared || Math.abs(off) >= 2 || (dir !== 0 && extra.items.length > 0));
     free = {
       id: `day.${k}`, kind: 'day', frame: 'free', i: k, tone: dir > 0 ? 'bad' : dir < 0 ? 'good' : 'now',
-      title: p == null ? 'No check-in this day' : dir === 0 ? `A usual day, ${p}/10` : `${dir > 0 ? 'A harder' : 'An easier'} day than usual, ${p}/10`,
-      body: p == null ? '' : extra.text || 'Nothing you logged stood out.',
+      title: flared ? `You logged a flare-up, ${p}/10` : `${dir > 0 ? 'A harder' : 'An easier'} day than usual, ${p}/10`,
+      body: extra.text,
       relevant: extra.items.map(x => x.id), lineId: extra.items[0]?.id,
       callout: p == null ? null : extra.items[0] ? { from: { line: extra.items[0].id, i: extra.items[0].day }, to: { i: k }, text: `${p}/10` } : { to: { i: k }, text: `${p}/10` },
     };
@@ -684,7 +705,8 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
     leadTo(500);
     tag.textContent = free.callout?.text ?? '';
     tagSize = null;
-    setHead(free, 0);
+    if (worth) setHead(free, 0);
+    else { const old = head.querySelector('.lens-card:not(.out)'); if (old) { old.style.setProperty('--to', '0px'); old.classList.add('out'); setTimeout(() => old.remove(), 420); } }
     [...dots.children].forEach(x => x.classList.remove('on'));
     count.textContent = '';
   }
@@ -782,7 +804,7 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
       // Down from the headline at the top of the page pulls the view away; other up and down is scrolling
       drag.axis = Math.abs(dx) >= Math.abs(dy) ? 'x' : dy > 0 && scroller.scrollTop <= 0 && !drag.scrub ? 'pull' : 'none';
       drag.x = e.clientX; drag.y = e.clientY; drag.center = v.center;
-      if (drag.axis === 'x' && drag.scrub) { for (const k of ['center', 'dayW']) { tweens.delete(k); springs.delete(k); } }
+      if (drag.axis === 'x') { for (const k of ['center', 'dayW']) { tweens.delete(k); springs.delete(k); } }
       drag.samples = [];
       if (drag.axis === 'pull') drag.pull = true;
       return;
@@ -803,11 +825,11 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
     }
     if (drag.axis !== 'x') return;
     const d = e.clientX - drag.x;
-    const list = stops[lens], atEdge = !overview && ((d > 0 && index[lens] === 0) || (d < 0 && index[lens] === list.length - 1));
-    const give = atEdge ? Math.sign(d) * Math.abs(d) ** 0.82 : d;
-    if (drag.scrub) v.center = drag.center - give / v.dayW;
+    // Past the first or last day it gives like a rubber band
+    const raw = drag.center - d / v.dayW, lim = clamp(raw, 0, n - 1), over = (raw - lim) * v.dayW;
+    v.center = lim + (Math.sign(over) * Math.abs(over) ** 0.8) / v.dayW;
     tweens.delete('drag');
-    v.drag = clamp(give / W, -1, 1);
+    v.drag = clamp(d / W, -1, 1);
   };
   function springBack() {
     for (const a of homeAnims) a.play();
@@ -851,21 +873,19 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
     // The finger's speed over its last tenth of a second: none if it had stopped before lifting
     const now = performance.now(), recent = (d.samples ?? []).filter(p => now - p.t < 100);
     const vx = recent.length >= 2 ? (recent.at(-1).x - recent[0].x) / Math.max(16, recent.at(-1).t - recent[0].t) : 0;
-    const vel = d.scrub ? -vx / v.dayW : 0;
+    settle(-vx / v.dayW);
+  };
+  // Glide on at the finger's speed and slow to a stop. Coming to rest near a finding's dot, it lands on
+  // the dot instead, carried there from the same speed; anywhere else it rests on the nearest day, and
+  // the words above tell that day.
+  const TAU = 1000 / SLOPE * 1.625; // how far a glide carries for its speed: matches glide()'s decay
+  function settle(vel) {
     if (overview) {
-      // Glide on with the finger's speed, then rest where it stops
-      // Coast on at the finger's speed and slow to a stop (an exponential decay, as iOS scrolls do)
-      if (d.scrub && Math.abs(vel) > 1e-4) {
-        const tau = 325, to = clamp(v.center + vel * tau, overviewStop.span[0], n - 1);
-        tween('center', to, tau * 5, t => (1 - Math.exp(-5 * t)) / (1 - Math.exp(-5)));
-      }
+      glide(clamp(Math.round(v.center + vel * TAU), overviewStop.span[0], n - 1), vel);
       return;
     }
-    // A quick flick settles in time with the finger; a slow drag past a sixth of the screen eases there
-    // Glide on at the finger's speed. Coming to rest near a moment, it settles onto it (gently, from the
-    // speed it had); anywhere else it stays, and the words above tell that day
-    const tau = 325, rest = clamp(v.center + vel * tau, 0, n - 1);
-    const reach = Math.max(1.2, 46 / v.dayW);
+    const rest = clamp(v.center + vel * TAU, 0, n - 1);
+    const reach = Math.max(0.6, 64 / v.dayW);
     let near = -1, best = Infinity;
     stops[lens].forEach((x, j) => { const dist = Math.abs(frameOf(x).center - rest); if (dist < best) { best = dist; near = j; } });
     if (near >= 0 && best <= reach) {
@@ -875,10 +895,11 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
       index[lens] = near;
       show(dir, 900, easeOut, vel);
     } else {
-      tween('center', rest, tau * 5, t => (1 - Math.exp(-5 * t)) / (1 - Math.exp(-5)));
-      freeAt(Math.round(rest));
+      const k = Math.round(rest);
+      glide(k, vel);
+      freeAt(k);
     }
-  };
+  }
   for (const el of [stage, head, pager]) {
     el.addEventListener('pointerdown', grab);
     el.addEventListener('pointermove', move);
@@ -909,7 +930,7 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
       diveAt(stops.moments[best.j].i, Math.sign(best.j - index.moments));
     }
   }
-  let wheelAt = 0;
+  let wheelAt = 0, wheelV = 0, wheelTimer = 0;
   stage.addEventListener('wheel', e => {
     e.preventDefault();
     // A trackpad pinch arrives as a wheel with ctrl held: out to the overview, or back in
@@ -920,11 +941,16 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
       else if (e.deltaY < 0 && overview) diveAt(dayUnder(e.clientX));
       return;
     }
-    const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
-    if (Math.abs(d) < 14 || performance.now() - wheelAt < 700) return;
-    wheelAt = performance.now();
+    const d = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * (e.deltaMode === 1 ? 16 : 1);
     stopTour();
-    step(d > 0 ? 1 : -1);
+    for (const k of ['center', 'dayW']) { tweens.delete(k); springs.delete(k); }
+    const now = performance.now();
+    wheelV = now - wheelAt < 80 ? 0.6 * wheelV + 0.4 * (d / Math.max(8, now - wheelAt)) : 0;
+    wheelAt = now;
+    v.center = clamp(v.center + d / v.dayW, -0.4, n - 0.6);
+    clearTimeout(wheelTimer);
+    // A trackpad keeps sending its own glide after the fingers lift, so settle only once it's quiet
+    wheelTimer = setTimeout(() => settle(0), 140);
   }, { passive: false });
   const onKey = e => {
     if (e.key === 'Escape') close();

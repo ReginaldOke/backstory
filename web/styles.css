@@ -2752,6 +2752,11 @@ body.lens-open { overflow: hidden; }
 .lens-card.out { animation: lens-card-out .38s ease forwards; pointer-events: none; }
 @keyframes lens-card-in { from { opacity: 0; transform: translateX(var(--from, 0)); filter: blur(8px); } }
 @keyframes lens-card-out { to { opacity: 0; transform: translateX(var(--to, 0)); filter: blur(8px); } }
+/* On a phone the blur costs frames while the days are still gliding: slide and fade only */
+@media (pointer: coarse) {
+  @keyframes lens-card-in { from { opacity: 0; transform: translateX(var(--from, 0)); } }
+  @keyframes lens-card-out { to { opacity: 0; transform: translateX(var(--to, 0)); } }
+}
 @keyframes lens-rise { from { opacity: 0; transform: translateY(8px); } }
 .lens-kicker { margin-bottom: 8px; font-size: 10.5px; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; color: color-mix(in srgb, var(--tone, #8b96c8) 80%, var(--l-ink)); }
 .lens-title { margin: 0; color: #fff; font: 400 clamp(28px, 8.4vw, 40px)/1.08 'Italiana', serif; letter-spacing: 0.005em; text-wrap: balance; max-width: 15ch; -webkit-text-stroke: .35px currentColor; }
