@@ -25,9 +25,9 @@ export function currentTheme(now = new Date()) {
 }
 
 let applied = null;
-export function applyTheme() {
+export function applyTheme(force = false) {
   const t = currentTheme();
-  if (applied === t) return;
+  if (applied === t && !force) return;
   applied = t;
   document.documentElement.dataset.theme = t;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', BG[t]);

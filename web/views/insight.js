@@ -41,7 +41,7 @@ export function InsightView(ctx) {
   if (page) markPatternSeen(ctx.args[0]);
   return h('div', { class: 'view factor-page insight-page' },
     h('header', { class: 'top-bar' }, iconButton('‹', 'Back', () => history.back()), h('span', { class: 'eyebrow' }, 'Pattern'), h('span')),
-    ...(page ? [h('h1', { class: 'score-title' }, page.title), ...page.body] : [h('p', { class: 'muted' }, 'This pattern is no longer in your diary.')]));
+    ...(page ? [h('h1', { class: 'score-title' }, page.title), ...page.body] : [h('p', { class: 'muted' }, 'This pattern no longer shows in your data.')]));
 }
 
 // ---------- Parts ----------

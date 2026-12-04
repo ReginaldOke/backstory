@@ -6,7 +6,7 @@ import { notificationStatus } from '../lib/notify.js';
 import { SelectCard } from './controls.js';
 import { quickAddFactor } from './factor.js';
 import { makeSortable } from './sortable.js';
-import { ROLE_ICON, MEASURE_OPTIONS } from '../lib/labels.js';
+import { ROLE_ICON, MEASURE_OPTIONS, NUDGE_EVERY, everyShort } from '../lib/labels.js';
 
 const STEPS = ['stressors', 'helpers', 'reminders'];
 
@@ -106,7 +106,7 @@ export function SetupView(ctx) {
       h('p', { class: 'muted' }, 'If you sit still too long, you’ll get a reminder to move.'),
       h('section', { class: 'card glass stack' },
         h('h2', {}, 'Nudge after sitting still for'),
-        segmented([[30, '30 min'], [45, '45 min'], [60, '60 min']], s.reminder.intervalMin,
+        segmented(NUDGE_EVERY.filter(m => m >= 30).map(m => [m, everyShort(m)]), s.reminder.intervalMin,
           v => { R.setSettings({ reminder: { ...R.settings().reminder, intervalMin: v } }); }, 'Nudge interval'),
         h('p', { class: 'hint' }, 'Weekdays, 9am to 5pm. Change this in Settings.')),
       h('section', { class: 'card glass stack' },

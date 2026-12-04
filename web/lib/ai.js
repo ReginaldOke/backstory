@@ -20,10 +20,10 @@ export function diaryForAI({ health = false } = {}) {
 
 /** The diary file, with the analysis instructions inside, to attach to a chat. */
 export const shareDiary = opts =>
-  shareOrDownload(`back-diary-${localDate()}.json`, JSON.stringify(diaryForAI(opts), null, 2), 'application/json');
+  shareOrDownload(`back-story-data-${localDate()}.json`, JSON.stringify(diaryForAI(opts), null, 2), 'application/json');
 
 /** Instructions plus the diary as one block of text, to paste into a chat. */
 export function copyDiary(opts) {
   const { analysisPrompt, ...diary } = diaryForAI(opts);
-  return copyText(`${analysisPrompt ?? ANALYSIS_PROMPT}\n\nHere is my diary:\n\`\`\`json\n${JSON.stringify(diary)}\n\`\`\``);
+  return copyText(`${analysisPrompt ?? ANALYSIS_PROMPT}\n\nHere is my data:\n\`\`\`json\n${JSON.stringify(diary)}\n\`\`\``);
 }

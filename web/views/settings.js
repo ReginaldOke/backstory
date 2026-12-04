@@ -11,6 +11,7 @@ import { healthSwitch } from './controls.js';
 import { openReminderSheet, hoursSummary } from './reminder-sheet.js';
 import { HEALTH_IMPORT } from '../lib/health.js';
 import { themeSetting, setTheme } from '../lib/theme.js';
+import { everyShort } from '../lib/labels.js';
 
 const row = (href, title, detail) => h('a', { class: 'list-row', href },
   h('span', { class: 'grow' }, title, detail ? h('span', { class: 'hint block' }, detail) : null),
@@ -33,7 +34,7 @@ export function SettingsView() {
     h('section', { class: 'card glass' },
       row('#/setup?step=stressors&edit=1', 'Stressors & helpers', `${nStress} stressors · ${nHelp} helpers`),
       h('button', { type: 'button', class: 'list-row', onclick: openReminderSheet },
-        h('span', { class: 'grow' }, 'Reminders', h('span', { class: 'hint block' }, rem.enabled ? `Move every ${rem.intervalMin} min · ${hoursSummary(rem)}` : 'Move nudges off')),
+        h('span', { class: 'grow' }, 'Reminders', h('span', { class: 'hint block' }, rem.enabled ? `Move every ${everyShort(rem.intervalMin)} · ${hoursSummary(rem)}` : 'Move nudges off')),
         h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')),
       HEALTH_IMPORT ? row('#/health', 'Apple Health', R.health.all().length ? `Steps and sleep for ${R.health.all().length} days` : 'Bring in steps and sleep') : null),
 
@@ -69,7 +70,7 @@ function dataSection() {
 
   return h('section', { class: 'card glass stack' },
     h('h2', { class: 'row-title' }, 'Your data'),
-    h('p', { class: 'hint' }, 'Saves your diary as one file. It includes instructions for AI, so you can attach it to any AI chat as is.'),
+    h('p', { class: 'hint' }, 'Saves your data as one file. It includes instructions for AI, so you can attach it to any AI chat as is.'),
     h('div', { class: 'row' }, from, h('span', { class: 'hint' }, 'to'), to),
     health?.row,
     h('div', { class: 'row data-actions' },
@@ -194,14 +195,14 @@ function previewRestore(data, n) {
   const { checkins, factors, routines } = plan.summary;
   const parts = [n(checkins, 'check-in'), n(factors, 'stressor or helper', 'stressors and helpers'), n(routines, 'routine')];
   sheet(close => h('div', { class: 'stack' },
-    h('h2', {}, 'Restore this diary?'),
+    h('h2', {}, 'Restore from this file?'),
     h('p', { class: 'muted' }, `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}, set up as they were.`),
     h('p', { class: 'hint' }, 'It replaces the starter routines and stressors this phone has now.'),
     h('button', {
       type: 'button', class: 'btn primary', onclick: () => {
         R.restoreDiary(data, plan);
         close();
-        toast('Diary restored');
+        toast('Data restored');
         location.hash = '#/';
         setTimeout(() => location.reload(), 300);
       },

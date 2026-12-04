@@ -5,6 +5,7 @@ import * as reminders from '../lib/reminders.js';
 import { notificationStatus } from '../lib/notify.js';
 import { isNative, testNotification, notificationSummary } from '../lib/native.js';
 import { fmtDateTime } from '../lib/dates.js';
+import { NUDGE_EVERY, everyShort } from '../lib/labels.js';
 
 // Mon first; values are Date#getDay() indexes, as activeHours is stored
 const DAYS = [[1, 'M'], [2, 'T'], [3, 'W'], [4, 'T'], [5, 'F'], [6, 'S'], [0, 'S']];
@@ -62,7 +63,7 @@ export function openReminderSheet() {
       h('label', { class: 'row between' }, h('span', {}, 'Nudge me to move'),
         h('input', { type: 'checkbox', class: 'switch', checked: s.reminder.enabled, 'aria-label': 'Nudge me to move', onchange: e => { setRem({ enabled: e.target.checked }); body.classList.toggle('is-off', !e.target.checked); } })),
       h('div', { class: 'field dim-off' }, h('span', { class: 'field-label' }, 'After sitting still for'),
-        segmented([[20, '20'], [30, '30'], [45, '45'], [60, '60 min']], s.reminder.intervalMin, v => setRem({ intervalMin: v }), 'Nudge interval')),
+        segmented(NUDGE_EVERY.map(m => [m, everyShort(m)]), s.reminder.intervalMin, v => setRem({ intervalMin: v }), 'Nudge interval')),
       h('div', { class: 'field dim-off' }, h('span', { class: 'field-label' }, 'Only between'),
         h('div', { class: 'row tight' },
           h('input', { type: 'time', class: 'glass-input', value: hours.start, 'aria-label': 'From', onchange: e => setHours({ start: e.target.value }) }),

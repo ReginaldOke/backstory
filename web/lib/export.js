@@ -6,7 +6,7 @@ import { meaningfulChanges } from './routine-changes.js';
 import { stillMinutes } from './reminders-core.js';
 import { measureOf } from './labels.js';
 
-export const ANALYSIS_PROMPT = `You are analysing a personal back pain diary exported as JSON.
+export const ANALYSIS_PROMPT = `You are analysing a person's back pain data, exported as JSON.
 Pain, stress, sleepQuality and dietScore are 0 to 10 (sleepQuality is the night before; 10 is slept well; dietScore 10 is ate well, with meals as optional text). custom holds the user's own 0 to 10 sliders, named in customSliders. painMarkers are where it hurt, with intensity 0 to 10.
 healthDays has daily data from Apple Health where it was recorded: steps, sleepHours (time asleep for the night ending that morning; inBed: 1 means only time in bed was recorded), workouts (type, minutes, km), standHours (hours with a stand, from Apple Watch, a sign of sitting breaks), exerciseMinutes, walkingKm, restingHeartRate and hrvMs (heart rate variability).
 flares lists every flare: days in a row with pain ${FLARE_PAIN} or more, as start, end, days and peakPain.

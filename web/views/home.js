@@ -10,7 +10,7 @@ import { isNative, notificationPermission, requestNotes } from '../lib/native.js
 import { quickSummary, trendFindings, factorStory, scoreSplits, derivedSplits, painLink, patternWeight, painRisks, daysSinceLogged } from '../lib/analysis.js';
 import { careNotice } from '../lib/care.js';
 import { localDate, addDays, daysBetween, fmtTime, minutesSince, parseDate } from '../lib/dates.js';
-import { fmtAmount, reminderOn } from '../lib/labels.js';
+import { fmtAmount, reminderOn, everyWords } from '../lib/labels.js';
 import { TrendChart, PALETTES, extraPalettes, smoothPath } from './chart.js';
 import { painColour as painScale, painRange, PAIN_STOPS } from '../lib/pain-colour.js';
 import { PainCalendar } from './calendar.js';
@@ -22,6 +22,7 @@ import { allPatterns, newPatterns, markPatternSeen } from '../lib/pattern-list.j
 import { openPainMap } from './pain-map.js';
 import { calmBanner } from '../lib/milestones.js';
 import { Cheer, CHEER_TEXT, cheerPreview } from './cheer.js';
+import { openLens, liveNow } from './lens.js';
 
 // View state that should survive the periodic re-render
 const ui = { range: 7, hidden: null, view: 'chart', month: localDate().slice(0, 7), day: null, drawn: null };
@@ -72,6 +73,8 @@ export function HomeView(ctx) {
   moveTilesUp();
   // #/?open=where opens straight onto where it hurt
   if (ctx.params.get('open') === 'where' && R.snapshot().painMarkers.length) setTimeout(openPainMap, 600);
+  // #/?open=lens falls straight into the chart, opened up
+  if (ctx.params.get('open') === 'lens') setTimeout(() => openLens({ from: root.querySelector('.trend'), home: homeDays }), 700);
   let dragging = false;
   dragHandles(sections, {
     hold: true,
@@ -167,14 +170,14 @@ function NoticeSlot(ctx) {
   // place. A banner that comes in after that can still show.
   const hush = () => R.setSettings({ noticesQuiet: { until: Date.now() + QUIET_MS, banners: banners.map(b => `b${b.id}`) } });
   // A finding has the same dot as in Patterns and a tiny sketch of its chart; tapping anywhere on it opens its page
-  const notice = (key, { title, body, href, actions = [], onClose: closed, full, art, dot, sketch }) => {
+  const notice = (key, { title, body, href, open, actions = [], onClose: closed, full, art, dot, sketch }) => {
     const onClose = () => { hush(); closed(); };
     const text = h(href ? 'a' : 'div', { class: 'notice-text', href }, h('strong', {}, title), body ? h('span', {}, body) : null);
     let mini = null;
     if (sketch && SKETCH[sketch]) { mini = svgEl('svg', { class: 'finding-sketch notice-sketch', viewBox: '0 0 34 20', 'aria-hidden': 'true' }); mini.innerHTML = SKETCH[sketch]; }
     const card = h('div', {
       class: `notice glass${full ? ' full' : ''}${art ? ' with-art' : ''}${dot ? ' finding-notice' : ''}`, role: 'status',
-      onclick: href ? e => { if (!e.target.closest('button, a')) location.hash = href; } : null,
+      onclick: href || open ? e => { if (e.target.closest('button, a')) return; if (open) open(e.currentTarget); else location.hash = href; } : null,
     },
       h('div', { class: 'notice-main' }, art ? h('div', { class: 'notice-art', 'aria-hidden': 'true' }, art) : null,
         dot ? h('i', { class: `finding-dot ${dot}`, 'aria-hidden': 'true' }) : null, text, mini,
@@ -217,6 +220,17 @@ function NoticeSlot(ctx) {
         onClose: () => { R.setSettings({ repairDismissed: repair.date }); update(); },
       }));
     }
+    // Something worth doing now (still too long when sitting goes with pain, a stressor above its usual,
+    // pain climbing): tapping it opens the chart in 3D on now; the button starts a routine
+    const live = liveNow();
+    if (live && R.settings().liveDismissed !== live.key) {
+      const routine = R.routines.onHome();
+      want.set('l', () => notice('l', {
+        title: live.title, body: live.body, dot: 'bad', open: card => openLens({ from: card, focus: 'now' }),
+        actions: routine ? [{ label: 'Start routine', primary: true, run: () => { location.hash = `#/routine/${routine.id}/run`; } }] : [],
+        onClose: () => { R.setSettings({ liveDismissed: live.key }); update(); },
+      }));
+    }
     // A pattern that's new since you last looked: one at a time, until it's opened or dismissed
     const fresh = newPatterns()[0];
     if (fresh) {
@@ -238,11 +252,11 @@ function NoticeSlot(ctx) {
     if (nudge) want.set('n', () => h('div', { class: 'notice-wrap', 'data-key': 'n' }, h('div', { class: 'notice-inner' }, nudge)));
     const quiet = R.settings().noticesQuiet;
     // A care note (pain that stays high, a warning sign) is never held back
-    if (quiet?.until > Date.now()) for (const k of [...want.keys()]) if (!k.startsWith('c') && (!k.startsWith('b') || quiet.banners.includes(k))) want.delete(k);
-    // One at a time: the care note, else the missed day, else the newest banner, else a finding, else the ask for notifications.
+    if (quiet?.until > Date.now()) for (const k of [...want.keys()]) if (!k.startsWith('c') && k !== 'l' && (!k.startsWith('b') || quiet.banners.includes(k))) want.delete(k);
+    // One at a time: the care note, else the missed day, else something to do now, else the newest banner, else a finding, else the ask for notifications.
     // The rest wait their turn.
     const keys = [...want.keys()];
-    const pick = keys.find(k => k.startsWith('c')) ?? keys.find(k => k === 'r') ?? keys.filter(k => k.startsWith('b')).at(-1) ?? keys[0];
+    const pick = keys.find(k => k.startsWith('c')) ?? keys.find(k => k === 'r') ?? keys.find(k => k === 'l') ?? keys.filter(k => k.startsWith('b')).at(-1) ?? keys[0];
     for (const k of [...want.keys()]) if (k !== pick) want.delete(k);
     // Gone: fold away, then remove
     for (const [key, w] of shown) {
@@ -465,19 +479,51 @@ function trendCard(today) {
     return shown.length ? [{ i, items: shown }] : [];
   });
 
+  homeDays = { start, length };
+  const chart = TrendChart({
+      animate: ui.drawn !== ui.range && (ui.drawn = ui.range, true), days, series: shownSeries, hidden: hiddenLines(),
+      focus: dates.indexOf(today), fadeLeft: start > first, marks, routineDays,
+      onMark: m => openChangeSheet(marks, m?.date),
+      onToggle: key => { toggleHidden(key); rerender(); },
+      onAdd: () => openDataSheet(autoLines, [...auto].filter(Boolean)),
+      onTap: () => dive(),
+    });
+  const svg = chart.querySelector('svg');
+  // A tap on the chart (or spreading two fingers on it) opens it full screen. Until that's been done once,
+  // a glint runs across the chart when Home opens, so it reads as something to touch
+  function dive() { R.setSettings({ lensOpened: true }, { quiet: true }); openLens({ from: svg, home: { start, length } }); }
+  pinchOut(svg, dive);
+  svg.setAttribute('role', 'button');
+  svg.setAttribute('tabindex', '0');
+  svg.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); dive(); } });
+  svg.setAttribute('aria-label', `${svg.getAttribute('aria-label')} Open full screen.`);
+  if (!R.settings().lensOpened && ui.drawn === ui.range && !glinted) { glinted = true; chart.classList.add('glint'); }
   return h('section', { class: 'card glass trend-card' },
     h('div', { class: 'row between trend-head' }, h('h2', {}, 'Trends'),
       h('div', { class: 'row tight' },
         viewToggle(),
         rangeControl(ranges))),
     // The lines draw in when Home opens or the range changes, not on every quiet redraw
-    TrendChart({
-      animate: ui.drawn !== ui.range && (ui.drawn = ui.range, true), days, series: shownSeries, hidden: hiddenLines(),
-      focus: dates.indexOf(today), fadeLeft: start > first, marks, routineDays,
-      onMark: m => openChangeSheet(marks, m?.date),
-      onToggle: key => { toggleHidden(key); rerender(); },
-      onAdd: () => openDataSheet(autoLines, [...auto].filter(Boolean)),
-    }));
+    chart);
+}
+
+let homeDays = null;
+let glinted = false; // once per visit to the app
+
+/** Two fingers spreading apart on the chart opens it up. */
+function pinchOut(el, then) {
+  const at = new Map();
+  let start = 0;
+  const gap = () => { const [a, b] = [...at.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+  el.addEventListener('pointerdown', e => { at.set(e.pointerId, e); if (at.size === 2) start = gap(); });
+  el.addEventListener('pointermove', e => {
+    if (!at.has(e.pointerId)) return;
+    at.set(e.pointerId, e);
+    if (at.size === 2 && start && gap() / start > 1.35) { start = 0; at.clear(); then(); }
+  });
+  const off = e => { at.delete(e.pointerId); if (at.size < 2) start = 0; };
+  el.addEventListener('pointerup', off);
+  el.addEventListener('pointercancel', off);
 }
 
 /** The range control for Trends: changing it redraws Home. */
@@ -813,6 +859,8 @@ function movementTile() {
     eyebrow = day === localDate() ? 'Next nudge' : day === tomorrow ? 'Tomorrow' : parseDate(day).toLocaleDateString(undefined, { weekday: 'long' });
     big = fmtTime(pending.scheduledFor); unit = '';
   }
+  // An hour or more away reads in hours: "2 hr", "1:35 hr"
+  else if (left >= 60) { big = left % 60 ? `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}` : String(left / 60); unit = 'hr'; }
 
   // Off, the corner is a switch that turns them on (asking the phone first); on, it's the pencil for the settings
   const toggle = on ? null : h('input', {
@@ -854,8 +902,8 @@ async function allowNotes() {
 const hm = t => { const [a, b] = t.split(':').map(Number); return a * 60 + b; };
 
 /**
- * The nudge hours as a timeline, start to end: a tick for each half interval and a peak at each nudge,
- * so 9 to 5 every 30 minutes is sixteen even peaks. On today, the hours gone by are lit, nudges already
+ * The nudge hours as a timeline, start to end: a comb of thin ticks with a peak at each nudge, so 9 to 5
+ * every 30 minutes is sixteen even peaks. On today, the hours gone by are lit, nudges already
  * sent stand out, and the peaks ahead run from the next one at your interval. Before the hours start,
  * after they end or on a day off, it's the next day with nudges, none lit yet.
  */
@@ -870,16 +918,16 @@ function nudgeDay(rule, pending, paused) {
     if (hours?.on && hm(hours.end) > hm(hours.start) && (k > 0 || nowMins < hm(hours.end))) { day = { date: localDate(d), hours }; offset = k; break; }
   }
   const empty = n => Array.from({ length: n }, () => ({ peak: false, next: false, sent: false, past: false, now: false }));
-  if (!day) return h('div', { class: 'ruler nudge-day', role: 'img', 'aria-label': 'No nudges planned' }, empty(32).map(() => h('i')));
+  if (!day) return h('div', { class: 'ruler nudge-day', role: 'img', 'aria-label': 'No nudges planned' }, empty(41).map(() => h('i')));
 
-  const start = hm(day.hours.start), span = hm(day.hours.end) - start;
-  const every = rule.intervalMin, count = Math.max(1, Math.floor(span / every));
-  // A tick at the start, the end and every half interval between, so the peaks sit evenly apart (a long
-  // day at a short interval has fewer ticks than that, and its peaks fall to the nearest)
-  const n = Math.max(17, Math.min(49, count * 2 + 1));
+  const start = hm(day.hours.start), span = hm(day.hours.end) - start, every = rule.intervalMin;
+  // About forty thin ticks, a whole number of them per interval, so the peaks fall evenly at any interval
+  // and a long one only spaces them further apart (a very short one on a long day falls to the nearest)
+  const per = Math.max(1, Math.round((40 * every) / span));
+  const fits = Math.floor((span * per) / every) + 1, n = Math.min(49, fits), step = fits > n ? span / (n - 1) : every / per;
   const ticks = empty(n);
-  const timeOf = i => start + (i / (n - 1)) * span;
-  const at = mins => Math.min(n - 1, Math.max(0, Math.round(((mins - start) / span) * (n - 1))));
+  const timeOf = i => start + i * step;
+  const at = mins => Math.min(n - 1, Math.max(0, Math.round((mins - start) / step)));
   const isToday = offset === 0;
   if (isToday) {
     ticks.forEach((t, i) => { t.past = timeOf(i) <= nowMins; });
@@ -899,12 +947,14 @@ function nudgeDay(rule, pending, paused) {
     t.peak = true;
     if (first && !paused) t.next = true;
   }
+  // Whole hours stand a little taller, so the day reads as a clock
+  if (step <= 30) ticks.forEach((t, i) => { t.hour = Math.abs(timeOf(i) % 60) < step / 2 || 60 - (timeOf(i) % 60) < step / 2; });
   const sent = ticks.filter(t => t.sent).length;
   const label = isToday
-    ? `${sent ? `${sent} ${sent === 1 ? 'nudge' : 'nudges'} so far today. ` : ''}A nudge every ${every} minutes from ${day.hours.start} to ${day.hours.end}`
-    : `Nudges every ${every} minutes from ${day.hours.start} to ${day.hours.end}`;
-  return h('div', { class: `ruler nudge-day${n > 36 ? ' dense' : ''}`, role: 'img', 'aria-label': label },
-    ticks.map(t => h('i', { class: [t.peak && 'peak', t.past && 'lit', t.sent && 'sent', t.next && 'next', t.now && 'now'].filter(Boolean).join(' ') })));
+    ? `${sent ? `${sent} ${sent === 1 ? 'nudge' : 'nudges'} so far today. ` : ''}A nudge every ${everyWords(every)} from ${day.hours.start} to ${day.hours.end}`
+    : `Nudges every ${everyWords(every)} from ${day.hours.start} to ${day.hours.end}`;
+  return h('div', { class: 'ruler nudge-day', role: 'img', 'aria-label': label },
+    ticks.map(t => h('i', { class: [t.peak && 'peak', t.hour && 'hour', t.past && 'lit', t.sent && 'sent', t.next && 'next', t.now && 'now'].filter(Boolean).join(' ') })));
 }
 
 function routineTile(today) {
@@ -988,7 +1038,7 @@ function openShareSheet() {
   sheet(close => {
     closeSheet = close;
     return h('div', { class: 'stack ai-consent' },
-      h('h2', {}, 'Share your diary'),
+      h('h2', {}, 'Share your data'),
       h('div', { class: 'stack tight' },
         h('h3', { class: 'section-label' }, 'What’s sent'),
         h('p', {}, 'Your check-ins (pain, stress, sleep, eating, notes and meals), where it hurt, the stressors, helpers and routines you logged, and your reminders.'),

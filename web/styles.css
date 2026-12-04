@@ -413,15 +413,18 @@ body.in-flow #tabs { display: none; }
 .ruler i:nth-child(5n) { height: 12px; }
 .ruler i.lit { background: rgba(255, 255, 255, 0.85); }
 .ruler i.lit.alert { background: var(--red); box-shadow: 0 0 6px var(--red-glow); }
-/* Today's nudges: tall ticks where they fall, the day so far lit, the ones sent standing out */
-.nudge-day i:nth-child(5n) { height: 7px; }
-.nudge-day i.peak { height: 13px; background: rgba(255, 255, 255, 0.42); }
-.nudge-day i.lit { background: rgba(255, 255, 255, 0.3); }
+/* Today's nudges: a comb of hairline ticks spread across the hours, taller where nudges fall, the day so
+   far lit and the ones sent standing out. Ticks keep their width at any interval; only the spacing changes. */
+.nudge-day { justify-content: space-between; gap: 0; }
+.nudge-day i { flex: none; width: 1.5px; height: 4px; border-radius: 1px; background: rgba(255, 255, 255, 0.14); }
+.nudge-day i:nth-child(5n) { height: 4px; }
+.nudge-day i.hour { height: 7px; }
+.nudge-day i.peak { width: 2px; height: 12px; background: rgba(255, 255, 255, 0.45); }
+.nudge-day i.lit { background: rgba(255, 255, 255, 0.32); }
 .nudge-day i.peak.lit { background: rgba(255, 255, 255, 0.22); }
 .nudge-day i.peak.sent { background: rgba(255, 255, 255, 0.85); }
-.nudge-day i.next { height: 16px; background: #fff; box-shadow: 0 0 6px rgba(255, 255, 255, 0.55); }
-.nudge-day i.now:not(.next) { height: 16px; width: 2px; flex: none; background: var(--red); box-shadow: 0 0 6px var(--red-glow); }
-.nudge-day.dense { gap: 1px; }
+.nudge-day i.next { width: 2px; height: 16px; background: #fff; box-shadow: 0 0 6px rgba(255, 255, 255, 0.55); }
+.nudge-day i.now:not(.next) { width: 2px; height: 16px; background: var(--red); box-shadow: 0 0 6px var(--red-glow); }
 .seg-dots { display: flex; gap: 6px; }
 .seg-dots i { flex: 1; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); }
 .seg-dots i.on { background: #fff; }
@@ -2650,3 +2653,266 @@ input.tap-edit[readonly] { pointer-events: none; }
 .routine-page .log-add-row { padding: 11px 2px 12px; }
 .routine-page .log-add-row .log-add-input { padding: 0; }
 .routine-page .stopwatch { margin: 20px 0 28px; }
+
+/* ---------- The chart, opened up (views/lens.js) ---------- */
+@property --glow-a { syntax: '<color>'; inherits: false; initial-value: #8b96c8; }
+body.lens-open { overflow: hidden; }
+.lens {
+  --l-bg: #0b0b10; --l-ink: #fff; --l-ink-2: rgba(235, 235, 245, 0.7); --l-ink-3: rgba(235, 235, 245, 0.42);
+  --l-hair: rgba(255, 255, 255, 0.07); --l-hair-on: rgba(255, 255, 255, 0.12); --l-core: .55;
+  --l-glass: rgba(255, 255, 255, 0.08); --l-glass-on: rgba(255, 255, 255, 0.16); --l-edge: rgba(255, 255, 255, 0.12);
+}
+.lens { position: fixed; inset: 0; z-index: 300; transform-origin: 50% 0; color: var(--l-ink); overflow: hidden; user-select: none; -webkit-user-select: none; font-family: var(--font); -webkit-tap-highlight-color: transparent; }
+.lens-sky {
+  /* Home's header sky, brought down over the whole screen: a blurred band of colour drifting across the
+     top, grain over everything, and a faint wash of the moment's colour rising from the bottom */
+  position: absolute; inset: 0; overflow: hidden; opacity: 0; transition: opacity .7s .05s cubic-bezier(.3,0,.2,1), --glow-a 1.1s ease;
+  /* The top takes the pain's colour (green when it's low, through gold to red), over Home's sky */
+  background:
+    radial-gradient(120% 36% at 52% -4%, color-mix(in srgb, var(--glow-a) 58%, transparent), transparent 72%),
+    radial-gradient(70% 28% at 12% 0%, color-mix(in srgb, var(--glow-a) 34%, transparent), transparent 70%),
+    radial-gradient(130% 55% at 50% 112%, color-mix(in srgb, var(--glow-a) 18%, transparent), transparent 72%),
+    radial-gradient(140% 100% at 50% 40%, transparent 55%, rgba(0, 0, 0, 0.45)),
+    linear-gradient(180deg, #111114 0%, #0b0b0d 55%, #08080a 100%);
+}
+.lens-sky::before {
+  content: ''; position: absolute; inset: -12% -35% 45%; opacity: .5; mix-blend-mode: screen;
+  background:
+    radial-gradient(22% 9% at 70% 26%, rgba(255, 222, 210, 0.55), transparent 70%),
+    radial-gradient(52% 12% at 58% 32%, rgba(236, 78, 52, 0.75), transparent 72%),
+    radial-gradient(46% 10% at 36% 38%, rgba(196, 48, 40, 0.6), transparent 72%),
+    radial-gradient(62% 13% at 44% 20%, rgba(30, 44, 112, 0.9), transparent 72%),
+    radial-gradient(40% 10% at 18% 30%, rgba(120, 30, 52, 0.6), transparent 72%),
+    radial-gradient(30% 10% at 88% 40%, rgba(242, 150, 128, 0.4), transparent 72%);
+  transform: rotate(-10deg); filter: blur(28px) saturate(120%);
+  animation: aura-drift 26s ease-in-out infinite alternate;
+}
+.lens-sky::after { content: ''; position: absolute; inset: 0; opacity: .2; mix-blend-mode: soft-light; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='200' height='200'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.2' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+[data-theme="light"] .lens-sky {
+  background:
+    radial-gradient(120% 36% at 52% -4%, color-mix(in srgb, var(--glow-a) 40%, transparent), transparent 72%),
+    radial-gradient(70% 28% at 12% 0%, color-mix(in srgb, var(--glow-a) 22%, transparent), transparent 70%),
+    radial-gradient(130% 55% at 50% 112%, color-mix(in srgb, var(--glow-a) 14%, transparent), transparent 72%),
+    radial-gradient(34% 26% at 18% 62%, rgba(236, 200, 180, 0.35), transparent 70%),
+    radial-gradient(40% 30% at 90% 70%, rgba(178, 190, 220, 0.3), transparent 70%),
+    linear-gradient(180deg, #f4f0eb 0%, #efebe5 55%, #e9e4de 100%);
+}
+[data-theme="light"] .lens-sky::before {
+  opacity: .5; mix-blend-mode: normal;
+  background:
+    radial-gradient(22% 9% at 70% 26%, rgba(255, 246, 222, 0.95), transparent 70%),
+    radial-gradient(52% 12% at 58% 32%, rgba(96, 156, 230, 0.6), transparent 72%),
+    radial-gradient(46% 10% at 36% 38%, rgba(92, 196, 190, 0.5), transparent 72%),
+    radial-gradient(62% 13% at 44% 20%, rgba(250, 172, 118, 0.5), transparent 72%),
+    radial-gradient(40% 10% at 18% 30%, rgba(255, 196, 150, 0.5), transparent 72%),
+    radial-gradient(30% 10% at 88% 40%, rgba(140, 214, 222, 0.5), transparent 72%);
+}
+[data-theme="light"] .lens-sky::after { opacity: .28; }
+@media (prefers-reduced-motion: reduce) { .lens-sky::before { animation: none; } }
+.lens.in .lens-sky { opacity: 1; transition: opacity .55s .05s cubic-bezier(.4,0,.2,1), --glow-a 1.1s ease; }
+.lens.leaving .lens-sky { opacity: 0; transition: opacity .5s .18s cubic-bezier(.4,0,.2,1); }
+
+.lens-scroll { position: absolute; inset: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: none; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.lens-scroll::-webkit-scrollbar { display: none; }
+.lens-ui {
+  position: relative; height: 100%; min-height: 560px; opacity: calc(1 - var(--pull, 0) * 0.5); display: grid; grid-template-rows: auto auto minmax(230px, 1fr) auto auto auto;
+  padding: calc(env(safe-area-inset-top) + 8px) 0 calc(env(safe-area-inset-bottom) + 14px);
+}
+.lens-ui > :not(.lens-stage) { padding-inline: 18px; opacity: var(--ui, 0); transform: translateY(calc((1 - var(--ui, 0)) * 10px)); }
+.lens-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.lens-btn {
+  flex: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; color: #fff; cursor: pointer;
+  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.12);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); transition: scale .15s var(--ease-out), background .2s;
+}
+.lens-btn:active { scale: .92; background: rgba(255, 255, 255, 0.16); }
+.lens.touring .lens-btn[aria-label="Pause"] { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--tone) 70%, transparent), 0 0 18px color-mix(in srgb, var(--tone) 40%, transparent); }
+.lens-pills {
+  display: flex; gap: 2px; padding: 3px; border-radius: var(--r-pill); min-width: 0;
+  background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.1); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6);
+}
+.lens-pills button {
+  border: 0; background: none; color: rgba(255, 255, 255, 0.6); height: 34px; padding: 0 10px; border-radius: var(--r-pill);
+  font: inherit; font-size: 10.5px; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; white-space: nowrap;
+  transition: background .45s var(--ease-out), color .35s, box-shadow .45s;
+}
+.lens-pills button.on {
+  color: #fff; background: linear-gradient(180deg, color-mix(in srgb, var(--tone, #8b96c8) 72%, #fff 10%), color-mix(in srgb, var(--tone, #8b96c8) 50%, #000 8%));
+  box-shadow: 0 4px 18px color-mix(in srgb, var(--tone, #8b96c8) 38%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.3);
+}
+
+/* The headline, in the same serif as the site; the old one slides out as the new one comes in */
+.lens-head { display: grid; align-items: start; min-height: 156px; padding-top: 18px; touch-action: none; }
+.lens-card { grid-area: 1 / 1; text-align: center; display: flex; flex-direction: column; align-items: center; animation: lens-card-in .7s var(--ease-out) both; }
+.lens-card > * { animation: lens-rise .75s var(--ease-out) both; }
+.lens-card > :nth-child(2) { animation-delay: .07s; }
+.lens-card > :nth-child(3) { animation-delay: .14s; }
+.lens-card > :nth-child(4) { animation-delay: .2s; }
+.lens-card > :nth-child(5) { animation-delay: .26s; }
+.lens-card.out { animation: lens-card-out .38s ease forwards; pointer-events: none; }
+@keyframes lens-card-in { from { opacity: 0; transform: translateX(var(--from, 0)); filter: blur(8px); } }
+@keyframes lens-card-out { to { opacity: 0; transform: translateX(var(--to, 0)); filter: blur(8px); } }
+@keyframes lens-rise { from { opacity: 0; transform: translateY(8px); } }
+.lens-kicker { margin-bottom: 8px; font-size: 10.5px; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; color: color-mix(in srgb, var(--tone, #8b96c8) 80%, var(--l-ink)); }
+.lens-title { margin: 0; color: #fff; font: 400 clamp(28px, 8.4vw, 40px)/1.08 'Italiana', serif; letter-spacing: 0.005em; text-wrap: balance; max-width: 15ch; -webkit-text-stroke: .35px currentColor; }
+.lens-sub { margin: 10px 0 0; font-size: 14.5px; line-height: 1.42; color: rgba(235, 235, 245, 0.7); max-width: 34ch; text-wrap: balance; }
+.lens-quote { margin: 8px 0 0; max-width: 32ch; font-size: 14px; font-style: italic; line-height: 1.4; color: var(--l-ink-2); opacity: .85; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.lens-action {
+  display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; height: 36px; padding: 0 14px 0 16px; border-radius: var(--r-pill);
+  background: rgba(255, 255, 255, 0.1); border: 1px solid rgba(255, 255, 255, 0.16); color: #fff; font-size: 14px; font-weight: 500; text-decoration: none;
+  -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); transition: scale .15s var(--ease-out), background .2s;
+}
+.lens-action span { font-size: 18px; line-height: 1; opacity: .7; margin-top: -1px; }
+.lens-action:active { scale: .96; background: rgba(255, 255, 255, 0.18); }
+
+/* The chart: layers of glass in a frame that tilts back, parting further in Links */
+/* Side to side and pinches are the chart's; up and down scrolls the page to the day below */
+.lens-stage { position: relative; perspective: 1100px; perspective-origin: 50% 35%; touch-action: pan-y; cursor: grab; }
+.lens-stage:active { cursor: grabbing; }
+.lens-tilt { position: absolute; inset: 0; transform-style: preserve-3d; will-change: transform; }
+.lens-layer { position: absolute; inset: 0; transform: translateZ(calc(var(--z) * var(--spread, 0) * 1.6px)); will-change: transform, opacity; }
+.lens-layer.faint .area, .lens-layer.faint .glow { display: none; }
+.lens-layer.faint .stroke { stroke-width: 1.4; }
+.lens.deep .lens-layer.line { transform: translateZ(calc(-90px * var(--spread, 0))); }
+.lens-svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.lens-svg path { vector-effect: non-scaling-stroke; }
+.lens-svg .day { stroke: var(--l-hair); stroke-width: 1; opacity: var(--m, 1); }
+.lens-svg .day.on { stroke: var(--l-hair-on); }
+.lens-svg text { fill: var(--l-ink-3); text-anchor: middle; font: 500 10px var(--font); letter-spacing: 0.14em; opacity: var(--m, 1); }
+.lens-svg text.dom { font-size: 12px; letter-spacing: 0; font-weight: 400; }
+.lens-svg text.on { fill: var(--l-ink); font-weight: 600; }
+.lens-svg .cursor { stroke: var(--l-ink); stroke-width: 1.5; }
+.lens-svg .band { fill: rgba(79, 209, 165, 0.08); stroke: rgba(79, 209, 165, 0.25); stroke-width: 1; }
+.lens-svg .stroke { fill: none; stroke-width: 2.4; stroke-linecap: round; }
+.lens-svg .glow { fill: none; stroke-width: 9; stroke-linecap: round; opacity: .22; }
+.lens-layer.pain .stroke { stroke-width: calc(2.2px + 1.2px * var(--m, 1)); }
+.lens-layer.pain .glow { stroke-width: 12; opacity: calc(.3 * var(--m, 1)); }
+.lens-layer.pain .core { fill: none; stroke: #fff; stroke-width: 1; stroke-linecap: round; opacity: calc(var(--l-core) * var(--m, 1)); }
+.lens-svg .trend-line { fill: none; stroke: var(--l-ink); stroke-width: 1.6; stroke-dasharray: 2 6; stroke-linecap: round; }
+.lens-svg .ring { fill: color-mix(in srgb, var(--c) 30%, transparent); stroke: var(--c); stroke-width: 1.6; }
+.lens-svg .lit { fill: var(--c); }
+.lens-svg .lit-core, .lens-svg .core { fill: #fff; opacity: .9; }
+.lens-svg .mark { stroke: var(--l-ink-3); stroke-dasharray: 3 5; }
+.lens-svg .fc-band { opacity: .18; }
+.lens-svg .fc-line { fill: none; stroke-width: 2.4; stroke-dasharray: 3 6; stroke-linecap: round; animation: lens-march 1.2s linear infinite; }
+.lens-svg .fc-dot { fill-opacity: .3; stroke-width: 1.8; }
+.lens-svg .arch { fill: none; stroke-width: 1.6; stroke-dasharray: 4 5; stroke-linecap: round; animation: lens-march 1.2s linear infinite; }
+@keyframes lens-march { to { stroke-dashoffset: -18; } }
+.lens-svg .dot { stroke: rgba(255, 255, 255, 0.35); stroke-width: 1; }
+.lens-svg .pulse { fill: none; stroke-width: 2; opacity: 0; transform-box: fill-box; transform-origin: center; }
+.lens-svg .pulse.go { animation: lens-pulse 2.4s .4s var(--ease-out) infinite; }
+@keyframes lens-pulse { 0% { opacity: .9; transform: scale(1); } 70%, 100% { opacity: 0; transform: scale(3.4); } }
+.lens-note {
+  position: absolute; left: 0; top: 0; padding: 7px 12px; border-radius: 12px; font-size: 13px; font-weight: 500; line-height: 1.25; white-space: nowrap;
+  background: rgba(18, 18, 22, 0.72); border: 1px solid rgba(255, 255, 255, 0.14); color: #fff; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.4);
+  -webkit-backdrop-filter: blur(16px) saturate(1.5); backdrop-filter: blur(16px) saturate(1.5); will-change: transform;
+}
+
+/* The key, as on Home: a dash of each line's colour, its name and its value on the day under the cursor */
+.lens-legend { display: flex; justify-content: safe center; gap: 2px; padding-top: 8px; min-height: 40px; overflow-x: auto; scrollbar-width: none; mask-image: linear-gradient(90deg, transparent, #000 18px, #000 calc(100% - 18px), transparent); }
+.lens-legend::-webkit-scrollbar { display: none; }
+.lens-key {
+  flex: none; display: inline-flex; align-items: center; gap: 7px; height: 32px; padding: 0 10px; border-radius: var(--r-pill); border: 0; background: none;
+  color: rgba(235, 235, 245, 0.75); font: inherit; font-size: 13px; cursor: pointer; transition: opacity .35s, background .2s;
+}
+.lens-key i { width: 14px; height: 3px; border-radius: 2px; background: var(--key); box-shadow: 0 0 8px color-mix(in srgb, var(--c) 60%, transparent); }
+.lens-key strong { color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; }
+.lens-key.dim { opacity: .5; }
+.lens-key.dim strong { display: none; }
+.lens-key:active { background: rgba(255, 255, 255, 0.08); }
+
+/* Where you are among the moments: dots, the current one drawn out into a pill */
+.lens-pager { display: flex; align-items: center; justify-content: center; height: 34px; touch-action: pan-y; }
+.lens-pager.single { visibility: hidden; }
+.lens-dots { display: flex; align-items: center; gap: 6px; }
+.lens-dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--l-ink); opacity: .28; transition: width .45s var(--ease-out), opacity .3s; }
+.lens-dots i.on { width: 20px; opacity: .9; }
+@media (prefers-reduced-motion: reduce) { .lens-svg .arch, .lens-svg .pulse.go, .lens-grab { animation: none; } }
+
+/* The day, in full, below the chart: a chevron above the dots says there's more below */
+.lens-grab { justify-self: center; width: 44px; height: 26px; border: 0; padding: 0; background: none; color: var(--l-ink); opacity: .45; display: grid; place-items: center; cursor: pointer; animation: lens-hint 1.6s 2.2s ease-in-out 2 both; }
+.lens-grab:active { opacity: .8; }
+@keyframes lens-hint { 0%, 100% { transform: none; } 50% { transform: translateY(5px); } }
+.lens-dayview { position: relative; padding: 18px 22px calc(env(safe-area-inset-bottom) + 48px); max-width: 560px; margin: 0 auto; }
+.lens-dayview::before { content: ''; position: absolute; left: 22px; right: 22px; top: 0; height: 1px; background: var(--l-hair-on); }
+.dp-body { animation: lens-rise .45s var(--ease-out) both; }
+.dp-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; padding: 8px 0 14px; }
+.dp-eyebrow { display: block; font-size: 10.5px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; color: var(--l-ink-3); margin-bottom: 4px; }
+.dp-date { margin: 0; font: 400 26px/1.1 'Italiana', serif; -webkit-text-stroke: .3px currentColor; color: var(--l-ink); }
+.dp-pain { display: flex; align-items: baseline; gap: 2px; color: var(--c); flex: none; }
+.dp-pain strong { font: 400 46px/0.9 'Italiana', serif; -webkit-text-stroke: .6px currentColor; text-shadow: 0 0 24px color-mix(in srgb, var(--c) 45%, transparent); }
+.dp-pain span { font-size: 14px; color: var(--l-ink-3); }
+.dp-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+/* Where it hurt: the small figure, from behind, with the day's spots glowing on it, beside their names */
+.dp-park { position: absolute; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
+.dp-where.with-body { display: grid; grid-template-columns: 120px 1fr; align-items: center; gap: 14px; }
+.dp-where.with-body .dp-chips { flex-direction: column; align-items: flex-start; }
+.dp-body3d { height: 200px; border-radius: 22px; overflow: hidden; background: radial-gradient(70% 60% at 50% 45%, rgba(255, 255, 255, 0.07), transparent 75%); }
+.dp-body3d .body3d-wrap, .dp-body3d .body3d { height: 100%; }
+.dp-body3d .body3d { pointer-events: none; }
+.dp-body3d .body3d-chips, .dp-body3d .body3d-label { display: none; }
+[data-theme="light"] .dp-body3d { background: radial-gradient(70% 60% at 50% 45%, rgba(0, 0, 0, 0.05), transparent 75%); }
+/* The check-in's glass sliders, small and still */
+.dp-pills { display: flex; flex-wrap: wrap; gap: 18px; }
+.dp-pill-wrap { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 52px; }
+.dp-pill {
+  position: relative; width: 48px; height: 112px; border-radius: 24px; overflow: hidden; margin-bottom: 8px;
+  background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 14px 30px -18px hsl(var(--h) 70% 50% / 0.7);
+}
+.dp-fill { position: absolute; inset: 0; transform-origin: 50% 100%; transform: scaleY(var(--f)); background: linear-gradient(180deg, hsl(var(--h) 90% 69%), hsl(var(--h) 74% 53%)); animation: dp-rise .8s .1s cubic-bezier(.22, 1, .36, 1) both; }
+@keyframes dp-rise { from { transform: scaleY(0); } }
+.dp-glyph { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%) scale(.72); color: #fff; mix-blend-mode: difference; display: grid; }
+.dp-pill-wrap strong { font-size: 20px; font-weight: 300; color: var(--l-ink); font-variant-numeric: tabular-nums; line-height: 1.1; }
+.dp-pill-wrap span { font-size: 12px; color: var(--l-ink-3); }
+[data-theme="light"] .dp-pill { background: rgba(0, 0, 0, 0.06); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 14px 30px -18px hsl(var(--h) 70% 45% / 0.5); }
+.dp-chip {
+  display: inline-flex; align-items: center; gap: 7px; padding: 6px 11px; border-radius: var(--r-pill); font-size: 13px; color: var(--l-ink);
+  background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.09);
+}
+.dp-chip i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px color-mix(in srgb, var(--c) 60%, transparent); }
+.dp-chip b { font-weight: 600; }
+.dp-chip.warm { --c: #ff86bd; }
+.dp-chip.cool { --c: #6cbcff; }
+.dp-note { margin: 16px 0 0; padding: 2px 0 2px 14px; border-left: 2px solid color-mix(in srgb, var(--tone, #8b96c8) 70%, transparent); font-size: 16px; line-height: 1.5; color: var(--l-ink); white-space: pre-wrap; }
+.dp-section { margin-top: 22px; }
+.dp-section h3 { margin: 0 0 10px; font-size: 10.5px; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; color: var(--l-ink-3); }
+.dp-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 10px; }
+.dp-stat { padding: 12px 14px; border-radius: 18px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08); }
+.dp-stat strong { display: block; font-size: 20px; font-weight: 500; color: var(--l-ink); font-variant-numeric: tabular-nums; }
+.dp-stat span { font-size: 12px; color: var(--l-ink-3); }
+.dp-text, .dp-line, .dp-empty { margin: 0; font-size: 15px; line-height: 1.45; color: var(--l-ink-2); }
+.dp-empty { margin: 6px 0 4px; }
+.dp-edit { margin-top: 24px; }
+[data-theme="light"] .dp-chip, [data-theme="light"] .dp-stat { background: rgba(0, 0, 0, 0.04); border-color: rgba(0, 0, 0, 0.06); }
+[data-theme="light"] 
+/* Light: the same view on the app's warm paper, lines drawn without the glow they need on black */
+[data-theme="light"] .lens {
+  --l-bg: #f3efe9; --l-ink: #1d1c1f; --l-ink-2: rgba(29, 28, 31, 0.64); --l-ink-3: rgba(29, 28, 31, 0.42);
+  --l-hair: rgba(0, 0, 0, 0.07); --l-hair-on: rgba(0, 0, 0, 0.13); --l-core: 0;
+  --l-glass: rgba(255, 255, 255, 0.6); --l-glass-on: rgba(255, 255, 255, 0.85); --l-edge: rgba(0, 0, 0, 0.08);
+}
+[data-theme="light"] .lens-title { color: var(--l-ink); -webkit-text-stroke: .25px currentColor; }
+[data-theme="light"] .lens-sub { color: var(--l-ink-2); }
+[data-theme="light"] :is(.lens-btn, .lens-action, .lens-pills) { color: var(--l-ink); background: var(--l-glass); border-color: var(--l-edge); box-shadow: 0 4px 16px rgba(60, 40, 20, 0.08); }
+[data-theme="light"] :is(.lens-btn, .lens-action):active { background: var(--l-glass-on); }
+[data-theme="light"] .lens-pills button { color: var(--l-ink-2); }
+[data-theme="light"] .lens-pills button.on { color: #fff; }
+[data-theme="light"] .lens-note { background: rgba(255, 255, 255, 0.82); border-color: rgba(0, 0, 0, 0.08); color: var(--l-ink); box-shadow: 0 8px 24px rgba(60, 40, 20, 0.12); }
+[data-theme="light"] .lens-key { color: var(--l-ink-2); }
+[data-theme="light"] .lens-key strong { color: var(--l-ink); }
+[data-theme="light"] .lens-svg .glow { opacity: .1; }
+[data-theme="light"] .lens-layer.pain .glow { opacity: calc(.14 * var(--m, 1)); }
+[data-theme="light"] .lens-svg .band { fill: rgba(40, 150, 110, 0.08); stroke: rgba(40, 150, 110, 0.3); }
+
+/* The way in: the Trends chart itself. It gives a little under the finger, and until it's been opened
+   once a soft glint passes behind the lines when Home opens */
+.trend-card .trend[role="button"] { cursor: pointer; transition: transform .25s var(--ease-out); -webkit-tap-highlight-color: transparent; }
+.trend-card .trend[role="button"]:focus-visible { outline: 2px solid var(--ink-3); outline-offset: 4px; border-radius: 8px; }
+.trend-card .trend.pressing { transform: scale(.982); transition-duration: .12s; }
+.trend-wrap.glint .trend {
+  background: linear-gradient(100deg, transparent 38%, rgba(255, 255, 255, 0.09) 50%, transparent 62%) no-repeat;
+  background-size: 260% 100%; animation: chart-glint 1.8s 1s cubic-bezier(.45,0,.25,1) both;
+}
+[data-theme="light"] .trend-wrap.glint .trend { background-image: linear-gradient(100deg, transparent 38%, rgba(255, 255, 255, 0.75) 50%, transparent 62%); }
+@keyframes chart-glint { from { background-position: 160% 0; } to { background-position: -60% 0; } }
+@media (prefers-reduced-motion: reduce) { .trend-wrap.glint .trend { animation: none; background: none; } }

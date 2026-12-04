@@ -313,7 +313,7 @@ export function trendFindings(data, factors, today = localDate()) {
       kind = 'avoid';
       const rising = painUp > 0.5 && weekShift(days.map((e, i) => [e.date, xs[i]]), today) > 0;
       title = rising ? `Your pain has risen along with ${name}` : `More pain ${more}`;
-      body = `These go together in your diary. You could try less ${name} for a week or two and see if the pattern changes.`;
+      body = `These go together in your data. You could try less ${name} for a week or two and see if the pattern changes.`;
     } else if (!helper && r <= -WEAK_COUNTER) {
       kind = 'not-stressor';
       title = `${f.name} doesn't line up with more pain`;
@@ -321,11 +321,11 @@ export function trendFindings(data, factors, today = localDate()) {
     } else if (helper && r <= -STRONG) {
       kind = 'keep';
       title = `Less pain ${more}`;
-      body = 'These go together in your diary, though one may not be causing the other.';
+      body = 'These go together in your data, though one may not be causing the other.';
     } else if (helper && r >= STRONG) {
       kind = 'rethink';
       title = `More pain ${more}`;
-      body = 'These go together in your diary. You could try easing off or changing how you do it, and see if the pattern changes.';
+      body = 'These go together in your data. You could try easing off or changing how you do it, and see if the pattern changes.';
     }
     if (kind) out.push({ key: `${f.id}:${kind}`, factor: f, kind, title, body, r, n, strong: Math.abs(r) >= 0.6 && n >= 10 });
   }

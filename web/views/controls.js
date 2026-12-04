@@ -4,7 +4,7 @@ import { h, clamp, vibrate } from '../lib/ui.js';
 import { ROLE_ICON, fmtAmount } from '../lib/labels.js';
 import * as R from '../lib/repos.js';
 
-const GLYPHS = {
+export const GLYPHS = {
   leaf: '<svg viewBox="0 0 24 24" width="26" height="26"><path d="M20 4C11 4 5 8.5 5 15c0 1.6.4 3 1 4.2C8 14 11.5 11 16 9.5 12 12 9 15 7.4 20.3 8.7 21.4 10.3 22 12 22c6 0 8-7 8-18Z" fill="currentColor"/></svg>',
   dot: '<svg viewBox="0 0 24 24" width="26" height="26"><circle cx="12" cy="12" r="5.5" fill="currentColor"/></svg>',
   bolt: '<svg viewBox="0 0 24 24" width="26" height="26"><path d="M13.5 2 5 13.5h6L10 22l9-12h-6.2L13.5 2Z" fill="currentColor"/></svg>',

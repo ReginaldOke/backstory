@@ -224,15 +224,22 @@ export async function connectHealth() {
   return syncHealth();
 }
 
-/** Switches one extra on (asking iOS for it the first time) or off, then syncs. */
+/**
+ * Switches one extra on (asking iOS for it the first time) or off, then syncs. The choice is saved first,
+ * so leaving the screen while iOS asks or the sync runs doesn't lose it; it's undone only if iOS refuses.
+ */
 export async function setHealthExtra(key, on) {
   if (!isNative) return false;
   const t = HEALTH_EXTRAS.find(x => x.key === key);
-  if (on) await Health.requestAuthorization({ read: t.read });
-  const now = new Set(R.settings().healthTypes ?? []);
-  if (on) now.add(key); else now.delete(key);
-  R.setSettings({ healthTypes: [...now] });
-  return on ? syncHealth() : 0;
+  const pick = want => {
+    const now = new Set(R.settings().healthTypes ?? []);
+    if (want) now.add(key); else now.delete(key);
+    R.setSettings({ healthTypes: [...now] });
+  };
+  pick(on);
+  if (!on) return 0;
+  try { await Health.requestAuthorization({ read: t.read }); } catch (e) { pick(false); throw e; }
+  return syncHealth();
 }
 
 /** Pulls the last 60 days of daily steps and nightly sleep into the diary. Returns how many days changed. */

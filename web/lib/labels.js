@@ -71,6 +71,13 @@ export function emojiFor(name, { role, exercise } = {}) {
   return hit ? hit[1] : exercise ? '💪' : role === 'helper' ? '🌿' : '📍';
 }
 
+/** The nudge intervals people can pick, in minutes. */
+export const NUDGE_EVERY = [20, 30, 45, 60, 120, 180];
+/** "45m", "1h", "2h": short enough for a row of buttons. */
+export const everyShort = min => min < 60 ? `${min}m` : `${+(min / 60).toFixed(1)}h`;
+/** "45 minutes", "hour", "2 hours", for "every …". */
+export const everyWords = min => min < 60 ? `${min} minutes` : min === 60 ? 'hour' : `${+(min / 60).toFixed(1)} hours`;
+
 /** "about 45 minutes", "about 1 hour 30 minutes"; past six hours it's most likely a night or a day away, so just "hours". */
 export function stillFor(min) {
   if (min < 60) return `about ${Math.max(5, Math.round(min / 5) * 5)} minutes`;

@@ -2,18 +2,18 @@
 // when there's a connection.
 //  - App files: network first (so every new deploy shows up on the next open), cached copy when offline.
 //  - api/*: never cached (it needs the live server).
-const CACHE = 'back-story-v204';
+const CACHE = 'back-story-v205';
 
 // Everything the app needs to start offline. test/sw.test.js checks this list against web/.
 const ASSETS = [
   './', 'index.html', 'styles.css', 'app.js', 'manifest.webmanifest',
   'assets/body.obj', 'nudge.wav',
   'icons/apple-touch-icon.png', 'icons/favicon-32.png', 'icons/icon-192.png', 'icons/icon-512.png',
-  'lib/ai.js', 'lib/pain-colour.js', 'lib/analysis.js', 'lib/dates.js', 'lib/export.js', 'lib/health.js', 'lib/health-days.js', 'lib/routine-changes.js', 'lib/routine-import.js', 'lib/routine-files.js', 'lib/routine-name.js', 'lib/voice-moves.js', 'lib/milestones.js', 'lib/patterns.js', 'lib/pattern-list.js', 'lib/care.js', 'lib/import.js', 'lib/interpret.js', 'lib/move-names.js', 'lib/labels.js',
+  'lib/ai.js', 'lib/pain-colour.js', 'lib/analysis.js', 'lib/dates.js', 'lib/export.js', 'lib/health.js', 'lib/health-days.js', 'lib/routine-changes.js', 'lib/routine-import.js', 'lib/routine-files.js', 'lib/routine-name.js', 'lib/voice-moves.js', 'lib/milestones.js', 'lib/patterns.js', 'lib/pattern-list.js', 'lib/story.js', 'lib/findings.js', 'lib/stats.js', 'lib/care.js', 'lib/import.js', 'lib/interpret.js', 'lib/move-names.js', 'lib/labels.js',
   'lib/motion.js', 'lib/checkin-steps.js', 'lib/progress.js', 'lib/play.js', 'lib/calm.js', 'lib/routine-library.js', 'views/library.js', 'lib/insights.js', 'lib/notify.js', 'lib/native.js', 'lib/theme.js', 'views/checkins.js', 'privacy.html', 'support.html', 'about.html', 'try.html', 'assets/fonts/outfit.woff2', 'assets/fonts/italiana.woff2', 'site.js', 'site-page.js', 'try.js', 'lib/regions.js', 'lib/regions3d.js', 'lib/reminders-core.js',
   'lib/reminders.js', 'lib/repos.js', 'lib/seed.js', 'lib/store.js', 'lib/ui.js', 'lib/voice.js',
   'views/body3d.js', 'views/calendar.js', 'views/chart.js', 'views/checkin.js', 'views/controls.js',
-  'views/factor.js', 'views/figure.js', 'views/calm.js', 'views/cheer.js', 'views/pain-map.js', 'views/patterns.js', 'views/figure-moves.js', 'views/figure-library.js', 'views/figure-flows.js', 'views/health.js', 'views/help.js', 'views/insight.js', 'views/home.js', 'views/pad.js', 'views/reminder-sheet.js', 'views/routines.js', 'views/settings.js',
+  'views/factor.js', 'views/figure.js', 'views/calm.js', 'views/cheer.js', 'views/pain-map.js', 'views/patterns.js', 'views/figure-moves.js', 'views/figure-library.js', 'views/figure-flows.js', 'views/health.js', 'views/help.js', 'views/insight.js', 'views/home.js', 'views/lens.js', 'views/lens-day.js', 'views/pad.js', 'views/reminder-sheet.js', 'views/routines.js', 'views/settings.js',
   'views/setup.js', 'views/sortable.js',
   'vendor/three/build/three.module.js', 'vendor/three/build/three.core.js',
   'vendor/three/examples/jsm/controls/OrbitControls.js', 'vendor/three/examples/jsm/loaders/OBJLoader.js',

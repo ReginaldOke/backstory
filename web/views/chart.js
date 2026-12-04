@@ -48,8 +48,9 @@ export function smoothPath(pts, top, bottom) {
  * routineDays: [{ i, items: [{ label, done, changed }] }] each day's routines, drawn under the baseline:
  * a dot for each one done, a faint larger halo of the same colour when it was also changed that day,
  * and a grey halo on its own when it was changed but not done. Several on a day sit close together.
+ * onTap: when given, a tap on the chart calls it (and dragging picks days); otherwise a tap picks a day.
  */
-export function TrendChart({ days, series, hidden = new Set(), onToggle = () => {}, onAdd = null, focus: home = days.length - 1, fadeLeft = true, marks = [], routineDays = [], onMark = () => {}, animate = true }) {
+export function TrendChart({ days, series, hidden = new Set(), onToggle = () => {}, onAdd = null, focus: home = days.length - 1, fadeLeft = true, marks = [], routineDays = [], onMark = () => {}, animate = true, onTap = null }) {
   const id = ++uid;
   // Even side padding, just enough to keep the first and last day labels whole
   // The plot runs nearly edge to edge, so it lines up with the card's text; the end labels hang inward
@@ -199,11 +200,33 @@ export function TrendChart({ days, series, hidden = new Set(), onToggle = () => 
   };
   // With a mouse the key follows the pointer and goes back to today when it leaves. On a phone there's
   // no hover: a tap picks a day and it stays picked; tapping that day again goes back to today.
-  svg.addEventListener('pointermove', e => { if (e.pointerType === 'mouse' || e.buttons) focus(dayAt(e)); });
+  let press = null;
+  svg.addEventListener('pointermove', e => {
+    // With a tap to open, a finger has to travel a little before it's picking days rather than tapping
+    if (press && !press.moved) {
+      if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < 8) return;
+      press.moved = true;
+      svg.classList.remove('pressing');
+    }
+    if (e.pointerType === 'mouse' || e.buttons) focus(dayAt(e));
+  });
   svg.addEventListener('pointerdown', e => {
+    if (onTap && !e.target.closest('.rday[role="button"]')) {
+      press = { x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
+      svg.classList.add('pressing');
+      return;
+    }
     const i = dayAt(e);
     focus(e.pointerType !== 'mouse' && i === current && i !== home ? home : i);
   });
+  const lift = e => {
+    svg.classList.remove('pressing');
+    const p = press;
+    press = null;
+    if (e.type === 'pointerup' && p && !p.moved && performance.now() - p.t < 600) onTap();
+  };
+  svg.addEventListener('pointerup', lift);
+  svg.addEventListener('pointercancel', lift);
   svg.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') focus(home); });
   focus(home);
 

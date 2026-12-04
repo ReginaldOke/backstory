@@ -81,7 +81,9 @@ function moreCard(render) {
       const input = h('input', {
         type: 'checkbox', class: 'switch', checked: healthExtraOn(t.key), 'aria-label': t.label, onchange: async e => {
           e.target.disabled = true;
-          try { await setHealthExtra(t.key, e.target.checked); } catch { toast('Couldn’t reach Apple Health'); }
+          const done = setHealthExtra(t.key, e.target.checked);
+          render();
+          try { await done; } catch { toast('Couldn’t reach Apple Health'); }
           render();
         },
       });

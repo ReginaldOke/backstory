@@ -2,6 +2,7 @@ import * as R from './lib/repos.js';
 import * as reminders from './lib/reminders.js';
 import { h } from './lib/ui.js';
 import { HomeView } from './views/home.js';
+import { closeLens } from './views/lens.js';
 import { CheckinView } from './views/checkin.js';
 import { SetupView } from './views/setup.js';
 import { FactorDetailView, ScoreView } from './views/factor.js';
@@ -91,6 +92,7 @@ async function finishBoot() {
 }
 
 function render() {
+  closeLens();
   cleanups.forEach(fn => fn());
   cleanups = [];
   const [path = '/', qs = ''] = (location.hash.slice(1) || '/').split('?');
