@@ -207,7 +207,7 @@ const lastIntensity = f => R.factors.logs(f.id).find(l => l.intensity)?.intensit
  * tile the effort isn't a button: it's set by the swipe and shown as bars and a word under the name,
  * with the fill tinted green, yellow or red.
  */
-export function FactorTile({ factor: f, selections, intensities = null, onChange = () => {}, title = f.name, action = null, onHold = null, counting = false }) {
+export function FactorTile({ factor: f, selections, intensities = null, onChange = () => {}, title = f.name, action = null, counting = false }) {
   const scale = scaleFor(f);
   const swipeEffort = !!intensities && f.measureType === 'yesno';
   // A routine measured in times today: the swipe counts up (once, twice, up to 10) instead of setting how hard,
@@ -286,22 +286,18 @@ export function FactorTile({ factor: f, selections, intensities = null, onChange
     onChange();
   }
 
-  // Holding still (no swipe) for a moment runs onHold: the check-in opens the editor for these tiles
-  let start = null, dragging = false, holdTimer = 0;
-  const HOLD_MS = 480;
+  let start = null, dragging = false;
   el.addEventListener('pointerdown', e => {
     if (e.target === valueBtn || e.target.closest('input, .tile-intensity, .tile-action-wrap')) return;
     const lvl = selections.has(f.id) ? intensities?.get(f.id) ?? start1() : 0;
     start = { x: e.clientX, y: e.clientY, v: selections.get(f.id) ?? 0, lvl, w: el.getBoundingClientRect().width };
     dragging = false;
-    clearTimeout(holdTimer);
-    if (onHold) holdTimer = setTimeout(() => { if (start && !dragging) { start = null; vibrate(12); onHold(); } }, HOLD_MS);
   });
-  el.addEventListener('contextmenu', e => { if (onHold) e.preventDefault(); });
+  // A long press is just a slow swipe or tap here, never the system's menu
+  el.addEventListener('contextmenu', e => e.preventDefault());
   el.addEventListener('pointermove', e => {
     if (!start || (f.measureType === 'yesno' && !swipeEffort)) return;
     const dx = e.clientX - start.x, dy = e.clientY - start.y;
-    if (Math.hypot(dx, dy) > 8) clearTimeout(holdTimer); // moving: a swipe or a scroll, not a hold
     if (!dragging) {
       if (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy)) return;
       dragging = true;
@@ -322,12 +318,11 @@ export function FactorTile({ factor: f, selections, intensities = null, onChange
     if (next !== (selections.get(f.id) ?? 0)) { vibrate(3); setValue(next); }
   });
   el.addEventListener('pointerup', () => {
-    clearTimeout(holdTimer);
     if (start && !dragging) toggle();
     start = null; dragging = false;
     el.classList.remove('dragging');
   });
-  el.addEventListener('pointercancel', () => { clearTimeout(holdTimer); start = null; dragging = false; el.classList.remove('dragging'); });
+  el.addEventListener('pointercancel', () => { start = null; dragging = false; el.classList.remove('dragging'); });
   el.addEventListener('keydown', e => {
     if (e.target !== el) return;
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }

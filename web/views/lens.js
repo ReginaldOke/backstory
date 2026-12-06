@@ -240,7 +240,10 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
     tween('center', to, ms, decay);
     return ms;
   }
-  let touring = null, closing = false, emphasis = null; // emphasis: a line brought forward from the key
+  let touring = null, closing = false;
+  // Lines switched on or off from the key while looking: they stay that way from stop to stop
+  const keyOn = new Set(), keyOff = new Set();
+  let targets = new Map(); // how bright each line is heading to
 
   // ----- DOM -----
   // The sky opens already tinted for the day it lands on, rather than drifting into it
@@ -549,7 +552,7 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
   let legendKey = '';
   const legendItems = [{ id: 'pain', name: 'Pain', c: PAIN_STOPS.at(-1), key: `linear-gradient(90deg,${PAIN_STOPS.join(',')})` }, ...drawn.map(l => ({ id: l.id, name: l.name, c: hue.get(l.id), key: hue.get(l.id) }))];
   const keyEls = new Map(legendItems.map(it => {
-    const b = h('button', { type: 'button', class: 'lens-key', style: `--c:${it.c};--key:${it.key}`, onclick: () => it.id !== 'pain' && emphasise(it.id) },
+    const b = h('button', { type: 'button', class: 'lens-key', style: `--c:${it.c};--key:${it.key}`, onclick: () => it.id !== 'pain' && toggleLine(it.id) },
       h('i', { 'aria-hidden': 'true' }), h('span', {}, it.name), h('strong'));
     legend.append(b);
     return [it.id, b];
@@ -565,8 +568,8 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
         h('i', { class: 'data-swatch', style: `--c:${hue.get(l.id)}`, 'aria-hidden': 'true' }),
         h('span', { class: 'grow' }, l.name, l.sure ? h('span', { class: 'hint block' }, `${l.sure} link with pain`) : null),
         h('input', {
-          type: 'checkbox', class: 'switch', checked: pinned.has(l.id), 'aria-label': `Show ${l.name}`,
-          onchange: e => { e.target.checked ? pinned.add(l.id) : pinned.delete(l.id); R.setSettings({ lensPinned: [...pinned] }, { quiet: true }); legendKey = ''; leadTo(400); },
+          type: 'checkbox', class: 'switch', checked: (targets.get(l.id) ?? 0) >= 0.5, 'aria-label': `Show ${l.name}`,
+          onchange: e => { e.target.checked ? pinned.add(l.id) : pinned.delete(l.id); keyOn.delete(l.id); if (e.target.checked) keyOff.delete(l.id); else keyOff.add(l.id); R.setSettings({ lensPinned: [...pinned] }, { quiet: true }); legendKey = ''; leadTo(400); },
         }))))), { tall: true });
   }
   function paintLegend(cur) {
@@ -596,12 +599,14 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
   }
   // Which lines are bright: the one the stop is about (or the one picked in the key), dimmed otherwise
   function leadTo(ms) {
-    const focusId = emphasis ?? stop().lineId;
+    const focusId = stop().lineId;
     // The other things the words above name (what stood out that day) come part way forward; nothing
     // lights up that the copy doesn't explain
     const st = stop(), named = new Set(overview ? [] : st.relevant ?? []);
     // Lines switched on in ••• stay bright; past the first six, a line shows only when it's on or named
-    const target = new Map(drawn.map((l, k) => [l.id, l.id === focusId ? 1 : pinned.has(l.id) ? 0.85 : lens === 'links' ? 0 : named.has(l.id) ? 0.6 : k >= 6 ? 0 : 0.14]));
+    // Switched off from the key: a faint line, still in the key to switch back on
+    const target = new Map(drawn.map((l, k) => [l.id, keyOff.has(l.id) ? 0.14 : keyOn.has(l.id) || l.id === focusId ? 1 : pinned.has(l.id) ? 0.85 : lens === 'links' ? 0 : named.has(l.id) ? 0.6 : k >= 6 ? 0 : 0.14]));
+    targets = target;
     const from = new Map(v.lead);
     tweens.set('lead', { custom: t => { for (const [k, o] of target) v.lead.set(k, (from.get(k) ?? 0) + (o - (from.get(k) ?? 0)) * t); }, t0: performance.now(), ms, ease: easeOut, res: () => {} });
   }
@@ -621,7 +626,6 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
   }
   function show(dir = 0, ms = 1000, ease = easeInOut, vel = null) {
     const st = stop();
-    emphasis = null;
     const f = frameOf(st);
     const far = Math.abs(f.center - v.center) * Math.min(v.dayW, f.dayW);
     const dur = clamp(ms + far * 0.25, ms, ms + 600);
@@ -701,10 +705,12 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
       relevant: extra.items.map(x => x.id), lineId: extra.items[0]?.id,
       callout: p == null ? null : extra.items[0] ? { from: { line: extra.items[0].id, i: extra.items[0].day }, to: { i: k }, text: `${p}/10` } : { to: { i: k }, text: `${p}/10` },
     };
-    emphasis = null;
     leadTo(500);
     tag.textContent = free.callout?.text ?? '';
     tagSize = null;
+    // A day with nothing to say gets no dot or score either: just the cursor
+    if (!worth) free.callout = null;
+    tag.textContent = free.callout?.text ?? '';
     if (worth) setHead(free, 0);
     else { const old = head.querySelector('.lens-card:not(.out)'); if (old) { old.style.setProperty('--to', '0px'); old.classList.add('out'); setTimeout(() => old.remove(), 420); } }
     [...dots.children].forEach(x => x.classList.remove('on'));
@@ -721,9 +727,15 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
     root.classList.toggle('deep', lens === 'links');
     show(dir);
   }
-  function emphasise(id) {
-    emphasis = emphasis === id ? null : id;
-    leadTo(500);
+  /** A tap in the key: a line that's on goes off, one that's off comes on, whatever brought it there. */
+  function toggleLine(id) {
+    const on = (targets.get(id) ?? v.lead.get(id) ?? 0) >= 0.5;
+    if (on) {
+      keyOn.delete(id); keyOff.add(id);
+      if (pinned.has(id)) { pinned.delete(id); R.setSettings({ lensPinned: [...pinned] }, { quiet: true }); }
+    } else { keyOff.delete(id); keyOn.add(id); }
+    legendKey = '';
+    leadTo(350);
     vibrate(6);
   }
 

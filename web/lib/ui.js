@@ -103,6 +103,7 @@ const SVG_ICONS = {
   // toward the open side, so centred exactly it looks pushed right
   '‹': '<path d="M14.65 5.5 8.15 12l6.5 6.5" />',
   '✕': '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />',
+  '•••': '<g fill="currentColor" stroke="none"><circle cx="5.5" cy="12" r="1.9"/><circle cx="12" cy="12" r="1.9"/><circle cx="18.5" cy="12" r="1.9"/></g>',
 };
 
 export function iconButton(icon, label, onclick, props = {}) {

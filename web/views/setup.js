@@ -1,6 +1,7 @@
 // Setup: pick stressors, pick helpers, reminders. Also reused from Settings to edit the lists.
 import { h, segmented, toast, iconButton, confirmSheet } from '../lib/ui.js';
 import * as R from '../lib/repos.js';
+import { isExercise } from '../lib/repos.js';
 import * as reminders from '../lib/reminders.js';
 import { notificationStatus } from '../lib/notify.js';
 import { SelectCard } from './controls.js';
@@ -12,14 +13,17 @@ const STEPS = ['stressors', 'helpers', 'reminders'];
 
 export function SetupView(ctx) {
   const editing = ctx.params.get('edit') === '1';
-  // Opened by holding a tile in the check-in: start in edit mode, and go back there when done
-  const back = ctx.params.get('back'), startEditing = ctx.params.get('hold') === '1';
-  let step = Math.max(0, STEPS.indexOf(ctx.params.get('step') || 'stressors'));
+  // Opened from the check-in's ••• menu: start in edit mode, and go back there when done
+  const back = ctx.params.get('back'), startEditing = !!back;
+  const asked = ctx.params.get('step') || 'stressors';
+  // Exercise only has an editor (it isn't a setup step)
+  const steps = asked === 'exercise' ? [...STEPS, 'exercise'] : STEPS;
+  let step = Math.max(0, steps.indexOf(asked));
   const root = h('div', { class: 'flow setup' });
 
   function go(n) {
     // Editing from Settings walks stressors then helpers; reminders live in Settings already
-    if (n < 0 || n >= STEPS.length || (editing && STEPS[n] === 'reminders') || (back && n !== step)) return finish();
+    if (n < 0 || n >= steps.length || (editing && !LISTS[steps[n]]) || (back && n !== step)) return finish();
     step = n;
     render();
   }
@@ -34,7 +38,7 @@ export function SetupView(ctx) {
   }
 
   function render() {
-    const id = STEPS[step];
+    const id = steps[step];
     root.replaceChildren(
       h('header', { class: 'flow-head' },
         step > 0 || editing ? iconButton('‹', 'Back', () => go(step - 1)) : h('span'),
@@ -48,12 +52,16 @@ export function SetupView(ctx) {
   }
 
   function content(id) {
-    if (id === 'stressors' || id === 'helpers') {
-      const roles = id === 'stressors' ? ['trigger', 'unsure'] : ['helper'];
+    if (LISTS[id]) {
+      const L = LISTS[id];
       const list = h('div', { class: 'card-grid sortable' });
-      const done = h('button', { type: 'button', class: 'chip glass done-edit', hidden: true, onclick: () => sort.setEditing(false) }, 'Done');
+      // Edit: the way into moving, renaming and deleting (holding a card works too). Tapping away from the
+      // cards stops; the footer's button leaves
+      const done = h('button', { type: 'button', class: 'chip glass done-edit', onclick: () => sort.setEditing(true) }, 'Edit');
       // Your list, in your order. Switched-off ones stay until you leave, then live in Add your own
-      const shown = new Set(R.factors.all().filter(f => roles.includes(f.role) && !f.routineId).map(f => f.id));
+      // (Setup offers exercise among the helpers; the editors keep it to its own page, as the check-in does)
+      const mine = editing ? L.has : f => (id === 'stressors' ? ['trigger', 'unsure'] : ['helper']).includes(f.role);
+      const shown = new Set(R.factors.all().filter(f => mine(f) && !f.routineId).map(f => f.id));
       const fill = () => list.replaceChildren(
         ...R.factors.all({ archived: true }).filter(f => shown.has(f.id)).sort((a, b) => a.sortWeight - b.sortWeight).map(f => h('div', { class: 'sortable-item', 'data-id': f.id },
           SelectCard({
@@ -61,6 +69,16 @@ export function SetupView(ctx) {
             detail: `${MEASURE_OPTIONS.find(([m]) => m === f.measureType)?.[1] ?? ''}${f.role === 'unsure' ? ' · not sure yet' : ''}`,
             on: !f.isArchived,
             onToggle: on => R.factors.setArchived(f.id, !on),
+          }),
+          measurePill(f),
+          // While editing, a tap on the card renames it; the tick still switches it on or off
+          h('button', {
+            type: 'button', class: 'card-toggle', 'aria-label': `Track ${f.name}`, onclick: e => {
+              const card = e.currentTarget.parentElement.querySelector('.select-card');
+              const on = card.getAttribute('aria-pressed') !== 'true';
+              card.setAttribute('aria-pressed', String(on));
+              R.factors.setArchived(f.id, !on);
+            },
           }),
           h('button', {
             type: 'button', class: 'del', 'aria-label': `Delete ${f.name}`, onclick: async () => {
@@ -74,23 +92,21 @@ export function SetupView(ctx) {
           }, '✕'))),
         h('button', {
           type: 'button', class: 'select-card add', onclick: async () => {
-            const added = await quickAddFactor({ role: id === 'stressors' ? 'trigger' : 'helper' });
+            const added = await quickAddFactor({ role: L.role, exercise: !!L.exercise });
             for (const f of added) shown.add(f.id);
             if (added.length) fill();
           },
-        }, h('span', { class: 'well', 'aria-hidden': 'true' }, '+'), h('span', { class: 'card-title' }, 'Add your own')));
+        }, h('span', { class: 'well', 'aria-hidden': 'true' }, '+'), h('span', { class: 'card-title' }, editing ? `Add ${L.one === 'exercise' ? 'exercise' : `a ${L.one}`}` : 'Add your own')));
       const sort = makeSortable(list, {
-        onEditChange: on => { done.hidden = !on; if (!on) list.querySelector('.rename-input')?.blur(); },
+        onEditChange: on => { done.hidden = on; if (!on) list.querySelector('.rename-input')?.blur(); },
         onReorder: ids => R.factors.reorder(ids),
         onTap: (item, e) => renameInline(item, R.factors.get(item.dataset.id), e.target.closest('.card-top') ? 'icon' : 'name'),
       });
       fill();
       if (startEditing) setTimeout(() => sort.setEditing(true), 0);
       return h('div', { class: 'stack' },
-        h('div', { class: 'row between' }, h('h1', { tabindex: -1 }, id === 'stressors' ? 'What tends to set it off?' : 'What tends to help?'), done),
-        h('p', { class: 'muted' }, id === 'stressors'
-          ? 'Pick the ones you want to track. Hold a card to move, rename or delete it.'
-          : 'Pick the ones you do. Hold a card to move, rename or delete it.'),
+        h('div', { class: 'row between' }, h('h1', { tabindex: -1 }, editing ? L.title : L.ask), done),
+        editing ? null : h('p', { class: 'muted' }, id === 'stressors' ? 'Pick the ones you want to track.' : 'Pick the ones you do.'),
         list,
         id === 'stressors' && !editing ? h('a', { class: 'hint safety-link', href: '#/help' }, 'Back Story can’t diagnose anything. See warning signs that need a doctor ›') : null);
     }
@@ -137,20 +153,9 @@ function renameInline(item, f, focus) {
   const btn = item.querySelector('.select-card');
   const icon = h('input', { class: 'rename-input icon-input', value: f.icon || '', 'aria-label': `Emoji for ${f.name}`, autocomplete: 'off' });
   const name = h('input', { class: 'rename-input name-input', value: f.name, maxlength: 40, enterkeyhint: 'done', 'aria-label': 'Name', autocomplete: 'off' });
-  // How it's tracked can change here too: drinking as a count of drinks rather than minutes, say
-  const measure = segmented(MEASURE_OPTIONS.slice(0, 3), f.measureType, v => {
-    R.factors.save(f.id, { measureType: v });
-    f.measureType = v;
-    btn.querySelector('.card-detail').textContent = `${MEASURE_OPTIONS.find(([m]) => m === v)[1]}${f.role === 'unsure' ? ' · not sure yet' : ''}`;
-    name.focus({ preventScroll: true });
-  }, `How to track ${f.name}`);
-  measure.classList.add('measure-pick');
   const card = h('div', { class: 'select-card rename-card', 'aria-pressed': btn.getAttribute('aria-pressed') },
     h('span', { class: 'card-top' }, icon, h('span', { class: 'tick', 'aria-hidden': 'true' }, '✓')),
-    h('span', { class: 'card-text' }, name, measure));
-  // A tap on the choices mustn't count as leaving the card (iPhone doesn't focus buttons)
-  let tapping = false;
-  card.addEventListener('pointerdown', e => { if (e.target.closest('.measure-pick')) { tapping = true; setTimeout(() => { tapping = false; }, 600); } });
+    h('span', { class: 'card-text' }, name));
   item.classList.add('renaming');
   // Only an emoji goes in this field: anything else leaves the current one, which stays selected to type over
   let shown = f.icon || '';
@@ -166,7 +171,7 @@ function renameInline(item, f, focus) {
   const save = () => {
     // Wait a moment: focus may just be moving between the two fields
     setTimeout(() => {
-      if (tapping || card.contains(document.activeElement) || !card.isConnected) return;
+      if (card.contains(document.activeElement) || !card.isConnected) return;
       const patch = { name: name.value.replace(/\s+/g, ' ').trim() || f.name, icon: shown || f.icon };
       if (patch.name !== f.name || patch.icon !== f.icon) R.factors.save(f.id, patch);
       Object.assign(f, patch);
@@ -184,4 +189,34 @@ function renameInline(item, f, focus) {
   const first = focus === 'icon' ? icon : name;
   first.focus();
   first.select();
+}
+
+// The lists an editor can open, matching the check-in's pages
+const LISTS = {
+  stressors: { title: 'Stressors', ask: 'What tends to set it off?', one: 'stressor', role: 'trigger', has: f => ['trigger', 'unsure'].includes(f.role) && !isExercise(f) },
+  helpers: { title: 'Helpers', ask: 'What tends to help?', one: 'helper', role: 'helper', has: f => f.role === 'helper' && !isExercise(f) },
+  exercise: { title: 'Exercise', ask: 'Exercise', one: 'exercise', role: 'helper', exercise: true, has: isExercise },
+};
+/** The list a check-in step shows, if it has one to edit. */
+export const listFor = stepId => ({ stressors: 'stressors', helpers: 'helpers', move: 'exercise' })[stepId] ?? null;
+
+/**
+ * How a card is tracked, as a pill over the phone's own menu: shown while editing, and choosing never
+ * brings up the keyboard.
+ */
+function measurePill(f) {
+  const label = h('span', {}, MEASURE_OPTIONS.find(([m]) => m === f.measureType)?.[1] ?? 'Time');
+  const detail = () => `${MEASURE_OPTIONS.find(([m]) => m === f.measureType)?.[1] ?? ''}${f.role === 'unsure' ? ' · not sure yet' : ''}`;
+  const kinds = MEASURE_OPTIONS.filter(([m], i) => i < 3 || m === f.measureType);
+  return h('label', { class: 'card-measure' }, label, h('span', { class: 'caret', 'aria-hidden': 'true' }, '▾'),
+    h('select', {
+      'aria-label': `How to track ${f.name}`,
+      onchange: e => {
+        R.factors.save(f.id, { measureType: e.target.value });
+        f.measureType = e.target.value;
+        label.textContent = MEASURE_OPTIONS.find(([m]) => m === f.measureType)[1];
+        const d = e.target.closest('.sortable-item')?.querySelector('.card-detail');
+        if (d) d.textContent = detail();
+      },
+    }, kinds.map(([m, text]) => h('option', { value: m, selected: m === f.measureType }, text))));
 }

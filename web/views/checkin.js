@@ -8,6 +8,7 @@ import { workoutTicks } from '../lib/health-days.js';
 import { sleepWord } from '../lib/labels.js';
 import { Body3D, RegionList, webglAvailable } from './body3d.js';
 import { quickAddFactor } from './factor.js';
+import { listFor } from './setup.js';
 import { voiceSupported, startDictation } from '../lib/voice.js';
 import { askPermissions, askForReview } from '../lib/native.js';
 import { BUILT_IN, checkinSteps, autoAdvances, isSliderStep } from '../lib/checkin-steps.js';
@@ -59,6 +60,8 @@ export function CheckinView(ctx) {
   const fromDetail = ctx.params.get('from') === 'detail';
   if (!drafts.has(date)) drafts.set(date, freshDraft(date));
   const draft = drafts.get(date);
+  // Anything deleted while editing a list comes off the draft too
+  for (const id of [...draft.selections.keys()]) if (!R.factors.get(id)) draft.selections.delete(id);
   let STEPS = checkinSteps(R.settings());
   const startAt = STEPS.findIndex(st => st.id === ctx.params.get('step'));
   if (startAt >= 0) draft.step = startAt;
@@ -85,7 +88,7 @@ export function CheckinView(ctx) {
       // Editing from a check-in's page: save from any step, no need to walk to the end
       h('div', { class: 'head-end' },
         fromDetail ? h('button', { type: 'button', class: 'btn small glass head-save', onclick: () => finish() }, 'Save') : null,
-        iconButton('•••', 'Choose check-in steps', () => editSteps(), { class: 'icon-btn small more' }))),
+        iconButton('•••', 'Check-in options', () => editSteps()))),
     progress, body, footer);
 
   function go(step) {
@@ -296,7 +299,7 @@ export function CheckinView(ctx) {
     const grid = h('div', { class: 'tile-grid' });
     const intensities = exercise ? draft.intensity : null;
     const fill = () => grid.replaceChildren(
-      ...R.factors.forCheckin(roles, { exercise }).map(f => FactorTile({ factor: f, selections: draft.selections, intensities, onHold: () => editList(f) })),
+      ...R.factors.forCheckin(roles, { exercise }).map(f => FactorTile({ factor: f, selections: draft.selections, intensities })),
       h('button', {
         type: 'button', class: 'tile add', onclick: async () => {
           const added = await quickAddFactor({ role, exercise });
@@ -312,10 +315,10 @@ export function CheckinView(ctx) {
       grid);
   }
 
-  /** Hold a tile: open the stressors or helpers list in edit mode (move, rename, delete), then come back here. */
-  function editList(f) {
-    const step = f.role === 'helper' ? 'helpers' : 'stressors';
-    location.hash = `#/setup?step=${step}&edit=1&hold=1&back=${encodeURIComponent(location.hash.slice(1))}`;
+  /** The page's own list, to move, rename, delete or change how each is tracked; then back to this step. */
+  function editList(list) {
+    const here = `/checkin?date=${date}&step=${STEPS[draft.step].id}${fromDetail ? '&from=detail' : ''}`;
+    location.hash = `#/setup?step=${list}&edit=1&back=${encodeURIComponent(here)}`;
   }
 
   function notesStep() {
@@ -358,7 +361,8 @@ export function CheckinView(ctx) {
    */
   function editSteps() {
     const here = STEPS[draft.step]?.id;
-    sheet(() => {
+    const own = listFor(here);
+    sheet(close => {
       const list = h('div', { class: 'step-list' });
       const fill = () => {
         const s = R.settings();
@@ -392,7 +396,20 @@ export function CheckinView(ctx) {
       name,
       segmented([['high', 'Higher is better'], ['low', 'Higher is worse']], good, v => { good = v; }, 'Which end is good'),
       h('button', { type: 'submit', class: 'btn glass' }, 'Add'));
-      return h('div', { class: 'stack' }, h('h2', {}, 'Check-in steps'), list, add);
+      // This page's list comes first, named by what's in it: it's what you most likely came to change
+      let editHere = null;
+      if (own) {
+        const items = own === 'exercise' ? R.factors.forCheckin([], { exercise: true }) : R.factors.forCheckin(own === 'helpers' ? ['helper'] : ['trigger', 'unsure']);
+        const names = items.slice(0, 2).map(f => f.name).join(', ') + (items.length > 2 ? ` and ${items.length - 2} more` : '');
+        editHere = h('section', { class: 'stack tight' },
+          h('h3', { class: 'section-label' }, 'This step'),
+          h('div', { class: 'card glass' }, h('button', { type: 'button', class: 'list-row', onclick: () => { close(); editList(own); } },
+            h('span', { class: 'grow' }, `Edit ${own}`, names ? h('span', { class: 'hint block' }, names) : null),
+            h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'))));
+      }
+      return h('div', { class: 'stack step-sheet' }, editHere,
+        h('section', { class: 'stack tight' }, h('h3', { class: 'section-label' }, 'Steps'), h('div', { class: 'card glass' }, list)),
+        add);
     }, {
       onClose: () => {
         STEPS = checkinSteps(R.settings());
