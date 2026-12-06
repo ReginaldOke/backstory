@@ -10,7 +10,7 @@ import { Body3D, RegionList, webglAvailable } from './body3d.js';
 import { quickAddFactor } from './factor.js';
 import { listFor } from './setup.js';
 import { voiceSupported, startDictation } from '../lib/voice.js';
-import { askPermissions, askForReview } from '../lib/native.js';
+import { askPermissions, askForReview, isNative, notificationPermission } from '../lib/native.js';
 import { BUILT_IN, checkinSteps, autoAdvances, isSliderStep } from '../lib/checkin-steps.js';
 import { streakMilestone } from '../lib/milestones.js';
 import { Cheer, CHEER_TEXT, cheerPreview } from './cheer.js';
@@ -425,7 +425,10 @@ export function CheckinView(ctx) {
     const before = new Set(allPatterns().map(p => p.id));
     R.checkins.save(date, { ...draft, durationSeconds: seconds });
     drafts.delete(date);
-    askPermissions();
+    // The very first check-in asks about reminders on its done screen, in words, before iPhone's own
+    // prompt; after that (or if that was skipped) the prompt comes on its own as before
+    const first = R.checkins.all().length === 1;
+    if (!(first && isNative && !R.settings().permissionsAsked)) askPermissions();
     if (fromDetail) { toast('Check-in updated'); leave(); return; }
     const cheer = milestone(), found = worthSaying(before);
     root.replaceChildren(doneScreen(cheer, found));
@@ -479,6 +482,7 @@ export function CheckinView(ctx) {
         h('h1', {}, title ?? (streak > 1 ? `${streak}-day streak` : 'Day one')),
         line ? h('p', { class: 'cheer-line' }, line) : null),
       found && !cheer ? h('div', { class: 'done-finding glass' }, h('span', { class: 'section-label' }, found.label), findingRow(found)) : null,
+      cheer === 'first' && isNative && !R.settings().permissionsAsked ? remindOffer() : null,
       h('div', { class: 'week-dots', 'aria-label': 'This week' }, week.map(d => h('span', { class: R.checkins.entryFor(d) ? 'on' : '' }, h('i'), h('small', {}, weekdayLetter(d))))),
       h('div', { class: 'stats-row' },
         stat(draft.pain ?? '–', '/10', 'Pain'),
@@ -486,6 +490,26 @@ export function CheckinView(ctx) {
           .map(st => stat(valueOf(st.id) ?? '–', '/10', st.name))),
       h('a', { class: 'btn primary wide', href: '#/' }, 'See your dashboard'));
   }
+
+  /**
+   * After the first check-in: a reminder each evening, at a time you can change, set with one tap. Asking
+   * here, with the reason in front of you, is when people say yes; iPhone's prompt follows the tap.
+   */
+  function remindOffer() {
+    const time = h('input', { type: 'time', class: 'remind-time', value: R.settings().checkinTime, 'aria-label': 'Reminder time' });
+    const card = h('div', { class: 'done-remind glass' },
+      h('strong', { class: 'grow' }, 'Remind me each evening'), time,
+      h('button', {
+        type: 'button', class: 'btn primary small', onclick: async () => {
+          R.setSettings({ checkinTime: time.value || '21:00' });
+          await askPermissions();
+          const ok = (await notificationPermission()) === 'granted';
+          card.replaceChildren(h('span', { class: 'grow' }, ok ? `Reminder set for ${fmtClock(time.value || '21:00')}` : 'Notifications are off. Turn them on in iPhone Settings › Back Story.'));
+        },
+      }, 'Set'));
+    return card;
+  }
+  const fmtClock = hm => { const [hh, mm] = hm.split(':').map(Number); return new Date(2000, 0, 1, hh, mm).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); };
 
   const stat = (v, unit, label) => h('div', { class: 'stat glass' }, h('div', {}, h('span', { class: 'num' }, String(v)), h('span', { class: 'unit' }, unit)), h('span', { class: 'hint' }, label));
 

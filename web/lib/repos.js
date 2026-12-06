@@ -158,8 +158,9 @@ function seed() {
   S.batch(() => {
     SEED_FACTORS.forEach(({ defaultOn, ...f }, i) =>
       S.insert('factors', { ...f, status: 'suspected', isArchived: !defaultOn, sortWeight: i, source: 'seed' }));
-    // New diaries start with the best-evidenced strength and stretching routines from the library
-    for (const id of DEFAULT_ROUTINES) S.insert('routines', { ...fromLibrary(libraryRoutine(id)), linkedFactorId: null, isArchived: false });
+    // New diaries start with the best-evidenced strength and stretching routines from the library. Only
+    // the first (a short daily one) reminds you: a new user's first week shouldn't be a stream of alerts
+    DEFAULT_ROUTINES.forEach((id, i) => S.insert('routines', { ...fromLibrary(libraryRoutine(id)), ...(i ? { schedule: [] } : {}), linkedFactorId: null, isArchived: false }));
     S.settings().seeded = true;
     S.settings().gymAdded = true; // the old Gym starter is for diaries from before the library
     S.settings().seedsAdded = [...ADDED_SEEDS];

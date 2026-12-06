@@ -3004,3 +3004,7 @@ body.lens-open { overflow: hidden; }
 [data-theme="light"] .lens-stepper { background: var(--l-glass); border-color: var(--l-edge); box-shadow: 0 4px 16px rgba(60, 40, 20, 0.08); }
 [data-theme="light"] .lens-step { color: var(--l-ink); }
 [data-theme="light"] .lens-step + .lens-step { border-left-color: var(--l-edge); }
+/* After the first check-in: an evening reminder, one tap to set */
+.done-remind { width: 100%; max-width: 380px; display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 16px; border-radius: 22px; text-align: left; font-size: 15px; }
+.done-remind .btn.small { align-self: center; }
+.remind-time { border: 0; background: var(--well); color: var(--ink); font: inherit; font-size: 15px; border-radius: 12px; padding: 6px 8px; min-height: 36px; }

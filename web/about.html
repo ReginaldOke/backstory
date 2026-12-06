@@ -6,7 +6,7 @@
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Back Story</title>
-  <meta name="description" content="Track your back pain, see what lines up with it, and log your stretching, mobility and gym routines. Back Story analyses your diary for patterns, and you can share it with an AI chat for another view.">
+  <meta name="description" content="Track your back pain, see what lines up with it, and log your stretching, mobility and gym routines. Back Story finds the patterns in your own data, and you can share it with an AI chat for another view.">
   <meta property="og:title" content="Back Story">
   <meta property="og:description" content="Track your back pain, see the patterns behind it, and log your routines.">
   <meta property="og:image" content="https://reginaldoke.github.io/backstory/assets/site/patterns-dark.jpg">
@@ -194,7 +194,7 @@
     .chapter:focus-visible { outline: 2px solid var(--ink-2); outline-offset: 3px; }
 
     /* A full screen of its own, so when it comes to rest none of the chart above shows */
-    .private { position: relative; text-align: center; padding: 14vh 20px 10vh; min-height: 100vh; min-height: 100svh; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; align-items: center; }
+    .private { position: relative; text-align: center; padding: 14vh 20px 12vh; min-height: 72vh; min-height: 72svh; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; align-items: center; }
     .private h2 { font-size: clamp(36px, 4.6vw, 60px); font-weight: 300; letter-spacing: -0.025em; line-height: 1.05; margin: 0 0 18px; }
     .private p { color: var(--ink-2); margin: 0 auto 34px; max-width: 46ch; font-size: 19px; font-weight: 300; }
     .private .note { font-size: 14px; color: var(--ink-3); margin: 44px auto 0; }
@@ -342,7 +342,7 @@
     </div>
 
     <div class="vis-track">
-      <section class="vis" aria-label="An example diary, eight weeks long">
+      <section class="vis" aria-label="An example of eight weeks of data">
         <div class="chapters" role="group" aria-label="Chapters"></div>
         <div class="message" aria-live="polite"><h2 class="msg"></h2></div>
         <div class="plot"></div>
@@ -351,7 +351,7 @@
     </div>
 
     <section class="private">
-      <h2 class="reveal">Your diary stays on your phone</h2>
+      <h2 class="reveal">Your data stays on your phone</h2>
       <p class="reveal">There's no account to make, and no ads or tracking.</p>
       <a class="btn big reveal" href="try.html">Try it in your browser</a>
       <p class="note">Back Story doesn't diagnose or treat anything. Check with a doctor before making medical decisions.</p>
