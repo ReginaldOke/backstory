@@ -162,6 +162,9 @@ function seed() {
     // the first (a short daily one) reminds you: a new user's first week shouldn't be a stream of alerts
     DEFAULT_ROUTINES.forEach((id, i) => S.insert('routines', { ...fromLibrary(libraryRoutine(id)), ...(i ? { schedule: [] } : {}), linkedFactorId: null, isArchived: false }));
     S.settings().seeded = true;
+    // A first check-in kept short: eating and helpers (stretching and the like, which routines on the
+    // Exercise step mostly cover) start switched off. Either comes back from the check-in's ••• menu
+    S.settings().checkinHidden ??= ['food', 'helpers'];
     S.settings().gymAdded = true; // the old Gym starter is for diaries from before the library
     S.settings().seedsAdded = [...ADDED_SEEDS];
   });
