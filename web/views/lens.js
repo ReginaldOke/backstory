@@ -158,7 +158,8 @@ function stopsFor(story) {
 
 const CLOSE_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const CHEV = d => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="${d ? 'M9.5 5.5 16 12l-6.5 6.5' : 'M14.5 5.5 8 12l6.5 6.5'}"/></svg>`;
-const LENSES = [['moments', 'Moments'], ['links', 'Links'], ['patterns', 'Patterns']];
+// What tells you most comes first: tested links, then patterns, then the moments themselves
+const LENSES = [['links', 'Links'], ['patterns', 'Patterns'], ['moments', 'Moments']];
 // Bad leans coral, good sea-glass, and neutral a periwinkle that sits with the sky's navy and blue
 const TONE = { bad: '#ff6b6b', good: '#4fd1a5', now: '#8b96c8' };
 
@@ -174,7 +175,7 @@ let open = null;
  * home: { start, length } the days the chart on Home showed, so it starts as that chart did.
  * focus: 'now', a stop's id or a line's id to start on.
  */
-export function openLens({ from = null, home = null, focus = 'now', lens: startLens = 'moments' } = {}) {
+export function openLens({ from = null, home = null, focus = null, lens: startLens = null } = {}) {
   if (open) return;
   const story = currentStory();
   if (!story) return toast('Check in at least once first');
@@ -197,7 +198,8 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
   const usualPain = (() => { const ps = story.days.map(d => d.pain).filter(p => p != null).sort((a, b) => a - b); return ps.length ? ps[ps.length >> 1] : 0; })();
 
   // ----- State -----
-  let lens = stops[startLens]?.length ? startLens : 'moments';
+  // It opens on the first view with something in it (Links, else Patterns), or on now for a live notice
+  let lens = stops[startLens]?.length ? startLens : focus === 'now' ? 'moments' : LENSES.map(([k]) => k).find(k => stops[k].length) ?? 'moments';
   const index = { moments: stops.moments.length - 1, links: 0, patterns: 0 };
   if (focus && focus !== 'now') {
     for (const [k, list] of Object.entries(stops)) { const j = list.findIndex(x => x.id === focus || x.lineId === focus); if (j >= 0) { lens = k; index[k] = j; break; } }
@@ -617,7 +619,6 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
   function setHead(st, dir) {
     // A small label over the headline: what kind of finding, and how sure (Strong, Clear, Early sign)
     const card = h('div', { class: `lens-card tone-${st.tone}` },
-      st.kicker && lens !== 'moments' ? h('span', { class: 'lens-kicker' }, st.kicker) : null,
       h('h2', { class: 'lens-title' }, st.title),
       st.body ? h('p', { class: 'lens-sub' }, st.body) : null,
       // The day's note, in your own words

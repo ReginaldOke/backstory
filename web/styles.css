@@ -2759,7 +2759,7 @@ body.lens-open { overflow: hidden; }
 }
 @keyframes lens-rise { from { opacity: 0; transform: translateY(8px); } }
 .lens-kicker { margin-bottom: 8px; font-size: 10.5px; font-weight: 500; letter-spacing: 0.14em; text-transform: uppercase; color: color-mix(in srgb, var(--tone, #8b96c8) 80%, var(--l-ink)); }
-.lens-title { margin: 0; color: #fff; font: 400 clamp(28px, 8.4vw, 40px)/1.08 'Italiana', serif; letter-spacing: 0.005em; text-wrap: balance; max-width: 15ch; -webkit-text-stroke: .35px currentColor; }
+.lens-title { margin: 0; color: #fff; font: 400 clamp(25px, 7.4vw, 34px)/1.1 'Italiana', serif; letter-spacing: 0.005em; text-wrap: balance; max-width: 17ch; -webkit-text-stroke: .35px currentColor; }
 .lens-sub { margin: 10px 0 0; font-size: 14.5px; line-height: 1.42; color: rgba(235, 235, 245, 0.7); max-width: 44ch; text-wrap: pretty; }
 .lens-quote { margin: 8px 0 0; max-width: 32ch; font-size: 14px; font-style: italic; line-height: 1.4; color: var(--l-ink-2); opacity: .85; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .lens-action {
@@ -2916,7 +2916,7 @@ body.lens-open { overflow: hidden; }
   .lens-pills button { height: 30px; padding: 0 9px; font-size: 10px; }
   .lens-head { min-height: 0; padding-top: 8px; }
   .lens-kicker { margin-bottom: 4px; font-size: 9.5px; }
-  .lens-title { font-size: clamp(22px, 6.6vw, 28px); }
+  .lens-title { font-size: clamp(21px, 6.2vw, 26px); }
   .lens-sub { margin-top: 6px; font-size: 13px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
   .lens-quote { display: none; }
   .lens-action { margin-top: 8px; height: 32px; font-size: 13px; padding: 0 12px 0 14px; }

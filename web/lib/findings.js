@@ -116,7 +116,7 @@ function recentShift(story, pain, logged, changes, firsts, names, span) {
   const down = seen.diff < 0;
   return {
     id: `shift.${at}`, kind: 'shift', tone: down ? 'good' : 'bad', kicker: kick('Recent change', p), span: span(split - 14, n - 1), mark: split,
-    title: `Your pain has ${down ? 'eased' : 'risen'} since ${short(at)}`,
+    title: `Pain has ${down ? 'eased' : 'risen'} since ${short(at)}`,
     body: `From about ${round1(mean(before))} to ${round1(mean(after))}.${why}`, routineId: change?.routineId, trend: true,
   };
 }
@@ -137,7 +137,7 @@ function trend(pain, logged, n, span) {
   if (!sureness(p)) return null;
   return {
     id: 'trend', kind: 'trend', tone: month < 0 ? 'good' : 'bad', kicker: kick('Trend', p), span: span(ks[0], n - 1), trend: true,
-    title: `Your pain is ${month < 0 ? 'easing' : 'creeping up'} by about ${round1(Math.abs(month))} a month`,
+    title: `Pain is ${month < 0 ? 'easing' : 'creeping up'} about ${round1(Math.abs(month))} a month`,
     body: `Over the last ${Math.round((n - ks[0]) / 7)} weeks.`,
   };
 }
@@ -158,7 +158,7 @@ function sinceStart(story, pain, logged, n, span) {
   const sure = sureness(p) && Math.abs(d) >= 0.5;
   return {
     id: 'since-start', kind: 'since', tone: !sure ? 'now' : d < 0 ? 'good' : 'bad', kicker: sure ? kick('Since you started', p) : 'Since you started', span: span(0, n - 1), trend: true,
-    title: !sure ? `Your pain is much where it was ${months} months ago` : `Your pain is ${d < 0 ? 'lower' : 'higher'} than when you started`,
+    title: !sure ? `Pain is much as it was ${months} months ago` : `Pain is ${d < 0 ? 'lower' : 'higher'} than when you started`,
     body: `Your first four weeks averaged ${round1(mean(a))}; the last four, ${round1(mean(b))}.`,
   };
 }
@@ -220,14 +220,14 @@ function commonDays(story, pain, logged, span, best) {
   };
   const detail = t => {
     const logged = !(t.l.measure === 'score' || t.l.measure === 'derived');
-    return logged ? `${t.l.name} on ${tenths(t.share[0])} in 10 of them, against ${tenths(t.share[1])} in 10 otherwise.`
-      : `${t.l.name} ${t.l.fmt(round1(t.a))}, against ${t.l.fmt(round1(t.b))} otherwise.`;
+    return logged ? `${t.l.name} on ${tenths(t.share[0])} in 10 of them, ${tenths(t.share[1])} in 10 otherwise.`
+      : `${t.l.name} ${t.l.fmt(round1(t.a))}, ${t.l.fmt(round1(t.b))} otherwise.`;
   };
   const names = top.map(phrase);
   return {
     id: best ? 'best-days' : 'hard-days', kind: 'common', tone: best ? 'good' : 'bad', kicker: kick(best ? 'Your best days' : 'Your hardest days', top[0].p),
     span: span(n - 28, n - 1), lineId: top[0].l.id,
-    title: `Your ${best ? 'easiest' : 'hardest'} days usually come with ${names.join(' and ')}`,
+    title: `${best ? 'Easier' : 'Harder'} days come with ${names.join(' and ')}`,
     body: top.map(detail).join(' '),
   };
 }
@@ -263,7 +263,7 @@ function flareRecovery(story, pain, flareLogs, usual, span) {
   const d = Math.round(median(lengths)), lo = Math.min(...lengths), hi = Math.max(...lengths);
   return {
     id: 'recovery', kind: 'recovery', tone: 'now', kicker: 'After a flare-up', span: span(n - 60, n - 1), flares: true,
-    title: `Your flare-ups usually settle within ${d} day${d === 1 ? '' : 's'}`,
+    title: `Flare-ups usually settle within ${d} day${d === 1 ? '' : 's'}`,
     body: `Across ${lengths.length} flare-ups, pain was back to your usual ${round1(usual)} after ${lo === hi ? lo : `${lo} to ${hi}`} days.`,
   };
 }
@@ -322,7 +322,7 @@ function steadiness(pain, logged, n, span) {
   const calmer = v.ratio < 1;
   return {
     id: 'steady', kind: 'steady', tone: calmer ? 'good' : 'bad', kicker: kick('Ups and downs', v.p), span: span(n - 42, n - 1),
-    title: calmer ? 'Your pain has been steadier lately' : 'Your pain has been more up and down lately',
+    title: calmer ? 'Pain has been steadier lately' : 'Pain has been more up and down lately',
     body: `Between ${Math.min(...a)} and ${Math.max(...a)} over the last three weeks, against ${Math.min(...b)} to ${Math.max(...b)} before.`,
   };
 }
@@ -339,7 +339,7 @@ function bestWeek(pain, logged, n, span) {
   if (!easiest && !hardest) return null;
   return {
     id: 'week-best', kind: 'week', tone: easiest ? 'good' : 'bad', kicker: 'This week', span: span(n - 7, n - 1), trend: true,
-    title: easiest ? 'Your easiest week since you started' : 'Your hardest week since you started',
+    title: easiest ? 'Your easiest week yet' : 'Your hardest week yet',
     body: `Pain averaged ${round1(now)}, against ${round1(mean(earlier))} in a typical week.`,
   };
 }
@@ -365,7 +365,7 @@ function soFar(story, pain, logged, span) {
   const lo = Math.min(...ps), hi = Math.max(...ps);
   return {
     id: 'so-far', kind: 'so-far', tone: 'now', kicker: `${ps.length} check-in${ps.length === 1 ? '' : 's'}`, span: span(logged[0], n - 1),
-    title: lo === hi ? `So far your pain has been ${lo}/10 each time` : `So far your pain has ranged from ${lo} to ${hi}`,
+    title: lo === hi ? `Pain has been ${lo}/10 each time so far` : `Pain has ranged from ${lo} to ${hi} so far`,
     body: `Averaging ${round1(mean(ps))}${ps.length >= 3 ? `, most often ${mode}/10` : ''}.`,
   };
 }
@@ -376,7 +376,7 @@ function lately(pain, logged, n, span) {
   if (!ps.length) return null;
   return {
     id: 'lately', kind: 'lately', tone: 'now', kicker: 'Lately', span: span(n - 28, n - 1), trend: true,
-    title: sd(ps) < 1.2 ? `Your pain has held around ${Math.round(median(ps))}` : 'Your pain has been up and down lately',
+    title: sd(ps) < 1.2 ? `Pain has held around ${Math.round(median(ps))}` : 'Pain has been up and down lately',
     body: `Between ${Math.min(...ps)} and ${Math.max(...ps)} over the last four weeks.`,
   };
 }
