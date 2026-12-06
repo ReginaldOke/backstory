@@ -157,13 +157,10 @@ function stopsFor(story) {
 // ---------- The view ----------
 
 const CLOSE_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-const PLAY_ICON = '<svg viewBox="0 0 24 24" width="18" height="18"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.4-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5Z" fill="currentColor"/></svg>';
-const PAUSE_ICON = '<svg viewBox="0 0 24 24" width="18" height="18"><rect x="6.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/><rect x="13.5" y="5" width="4" height="14" rx="1.2" fill="currentColor"/></svg>';
 const CHEV = d => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="${d ? 'M9.5 5.5 16 12l-6.5 6.5' : 'M14.5 5.5 8 12l6.5 6.5'}"/></svg>`;
 const LENSES = [['moments', 'Moments'], ['links', 'Links'], ['patterns', 'Patterns']];
 // Bad leans coral, good sea-glass, and neutral a periwinkle that sits with the sky's navy and blue
 const TONE = { bad: '#ff6b6b', good: '#4fd1a5', now: '#8b96c8' };
-const TOUR_MS = 5600;
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const easeInOut = t => (t < 0.5 ? 16 * t ** 5 : 1 - (-2 * t + 2) ** 5 / 2);
@@ -240,7 +237,7 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
     tween('center', to, ms, decay);
     return ms;
   }
-  let touring = null, closing = false;
+  let closing = false;
   // Lines switched on or off from the key while looking: they stay that way from stop to stop
   const keyOn = new Set(), keyOff = new Set();
   let targets = new Map(); // how bright each line is heading to
@@ -251,12 +248,10 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
   const sky = h('div', { class: 'lens-sky', 'aria-hidden': 'true', style: `--glow-a:${landing != null && story.days[landing]?.pain != null ? pc(story.days[landing].pain).deep : TONE.now}` });
   const closeBtn = h('button', { type: 'button', class: 'lens-btn', 'aria-label': 'Close', onclick: () => close() });
   closeBtn.innerHTML = CLOSE_ICON;
-  const playBtn = h('button', { type: 'button', class: 'lens-btn', 'aria-label': 'Play through', onclick: () => (touring ? stopTour() : startTour()) });
-  playBtn.innerHTML = PLAY_ICON;
   const pills = new Map();
   const shown = LENSES.filter(([k]) => stops[k].length);
   const pillBar = h('div', { class: 'lens-pills', role: 'tablist' }, shown.map(([k, label]) => {
-    const b = h('button', { type: 'button', role: 'tab', onclick: () => { stopTour(); setLens(k); } }, label);
+    const b = h('button', { type: 'button', role: 'tab', onclick: () => { setLens(k); } }, label);
     pills.set(k, b);
     return b;
   }));
@@ -299,15 +294,16 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
   const tilt = h('div', { class: 'lens-tilt' }, grid.el, ...lineLayers.map(x => x.el), trendLayer.el, painLayer.el, callLayer.el);
   const stage = h('div', { class: 'lens-stage' }, tilt);
   const legend = h('div', { class: 'lens-legend', role: 'group', 'aria-label': 'Lines on the chart' });
-  const prev = h('button', { type: 'button', class: 'lens-step', 'aria-label': 'Previous', onclick: () => { stopTour(); step(-1); } });
+  const prev = h('button', { type: 'button', class: 'lens-step', 'aria-label': 'Previous', onclick: () => { step(-1); } });
   prev.innerHTML = CHEV(0);
-  const next = h('button', { type: 'button', class: 'lens-step', 'aria-label': 'Next', onclick: () => { stopTour(); step(1); } });
+  const next = h('button', { type: 'button', class: 'lens-step', 'aria-label': 'Next', onclick: () => { step(1); } });
   next.innerHTML = CHEV(1);
-  // Where you are: a dot for each finding, the current one drawn out long, with a quiet chevron either
-  // side to step back and on (a flick across the chart does the same)
+  // Back and on through the findings, top right where a thumb rests (a flick across the chart does the
+  // same); below the chart, a dot for each finding, the current one drawn out long
+  const stepper = h('div', { class: 'lens-stepper', role: 'group', 'aria-label': 'Findings' }, prev, next);
   const count = h('span', { class: 'sr-only', 'aria-live': 'polite' });
   const dots = h('div', { class: 'lens-dots', 'aria-hidden': 'true' });
-  const pager = h('div', { class: 'lens-pager' }, prev, dots, count, next);
+  const pager = h('div', { class: 'lens-pager' }, dots, count);
   // The day under the cursor, in full, below the chart: scroll down to it, or tap the chevron. It follows
   // the cursor, so moving through the days above changes the day it shows.
   const grabber = h('button', { type: 'button', class: 'lens-grab', 'aria-label': 'Show this day', onclick: () => daySection.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth' }) });
@@ -335,7 +331,7 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
     for (const a of daySection.querySelectorAll('a')) a.addEventListener('click', () => close({ instant: true }));
   }
   const ui = h('div', { class: 'lens-ui' },
-    h('div', { class: 'lens-top' }, closeBtn, pillBar.children.length > 1 ? pillBar : h('span'), playBtn),
+    h('div', { class: 'lens-top' }, closeBtn, pillBar.children.length > 1 ? pillBar : h('span'), stepper),
     head, stage, legend, pager, grabber);
   const scroller = h('div', { class: 'lens-scroll' }, ui, daySection);
   const root = h('div', { class: 'lens', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Your chart, full screen' }, sky, scroller, bodyPark);
@@ -652,6 +648,7 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
     [...dots.children].forEach((d, j) => d.classList.toggle('on', !overview && j === index[lens]));
     pagerEnds();
     pager.classList.toggle('single', list.length < 2 && !overview);
+    stepper.classList.toggle('single', list.length < 2 && !overview);
     root.classList.toggle('overview', overview);
     // The pulse on the moment starts again each time
     pulse.classList.remove('go'); requestAnimationFrame(() => pulse.classList.add('go'));
@@ -756,33 +753,6 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
     vibrate(6);
   }
 
-  // Tour: every stop in turn, then the next way of looking, round again
-  function startTour() {
-    playBtn.innerHTML = PAUSE_ICON;
-    playBtn.setAttribute('aria-label', 'Pause');
-    root.classList.add('touring');
-    const go = () => {
-      if (step(1)) return;
-      const order = shown.map(([k]) => k);
-      const k = order[(order.indexOf(lens) + 1) % order.length];
-      index[k] = 0;
-      if (k === lens) { show(-1); return; }
-      lens = k;
-      root.classList.toggle('deep', lens === 'links');
-      show(1);
-    };
-    touring = setInterval(go, TOUR_MS);
-    go();
-  }
-  function stopTour() {
-    if (!touring) return;
-    clearInterval(touring);
-    touring = null;
-    root.classList.remove('touring');
-    playBtn.innerHTML = PLAY_ICON;
-    playBtn.setAttribute('aria-label', 'Play through');
-  }
-
   // ----- Touch -----
   // One finger across the days: they follow it, and on letting go it settles on the next moment that way
   // at the speed the finger was moving, or back on this one after a small nudge (in the overview the days
@@ -797,7 +767,6 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
   const minDayW = () => Math.min(frameOf(overviewStop).dayW, frameOf(stops.moments[0] ?? overviewStop).dayW);
   const grab = e => {
     if (e.button > 0 || e.target.closest('a, button')) return;
-    stopTour();
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* not a live pointer */ }
     fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (fingers.size === 2) {
@@ -975,7 +944,6 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
       return;
     }
     const d = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * (e.deltaMode === 1 ? 16 : 1);
-    stopTour();
     for (const k of ['center', 'dayW']) { tweens.delete(k); springs.delete(k); }
     const now = performance.now();
     wheelV = now - wheelAt < 80 ? 0.6 * wheelV + 0.4 * (d / Math.max(8, now - wheelAt)) : 0;
@@ -987,8 +955,8 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
   }, { passive: false });
   const onKey = e => {
     if (e.key === 'Escape') close();
-    else if (e.key === 'ArrowRight') { stopTour(); step(1); }
-    else if (e.key === 'ArrowLeft') { stopTour(); step(-1); }
+    else if (e.key === 'ArrowRight') { step(1); }
+    else if (e.key === 'ArrowLeft') { step(-1); }
   };
   addEventListener('keydown', onKey);
   const onResize = () => { sizeLayers(); Object.assign(v, frameOf(stop())); tagSize = null; lastSig = ''; };
@@ -1096,7 +1064,6 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
   async function close({ instant = false } = {}) {
     if (closing) return;
     closing = true;
-    stopTour();
     removeEventListener('keydown', onKey);
     removeEventListener('resize', onResize);
     const done = () => {

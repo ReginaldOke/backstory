@@ -2720,21 +2720,20 @@ body.lens-open { overflow: hidden; }
   padding: calc(env(safe-area-inset-top) + 8px) 0 calc(env(safe-area-inset-bottom) + 14px);
 }
 .lens-ui > :not(.lens-stage) { padding-inline: 18px; opacity: var(--ui, 0); transform: translateY(calc((1 - var(--ui, 0)) * 10px)); }
-.lens-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.lens-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .lens-btn {
   flex: none; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; color: #fff; cursor: pointer;
   background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.12);
   -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6); transition: scale .15s var(--ease-out), background .2s;
 }
 .lens-btn:active { scale: .92; background: rgba(255, 255, 255, 0.16); }
-.lens.touring .lens-btn[aria-label="Pause"] { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--tone) 70%, transparent), 0 0 18px color-mix(in srgb, var(--tone) 40%, transparent); }
 .lens-pills {
   display: flex; gap: 2px; padding: 3px; border-radius: var(--r-pill); min-width: 0;
   background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.1); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6);
 }
 .lens-pills button {
-  border: 0; background: none; color: rgba(255, 255, 255, 0.6); height: 34px; padding: 0 10px; border-radius: var(--r-pill);
-  font: inherit; font-size: 10.5px; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; white-space: nowrap;
+  border: 0; background: none; color: rgba(255, 255, 255, 0.6); height: 34px; padding: 0 8px; border-radius: var(--r-pill);
+  font: inherit; font-size: 10.5px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; cursor: pointer; white-space: nowrap;
   transition: background .45s var(--ease-out), color .35s, box-shadow .45s;
 }
 .lens-pills button.on {
@@ -2829,12 +2828,18 @@ body.lens-open { overflow: hidden; }
 
 /* Where you are among the moments: dots, the current one drawn out into a pill */
 .lens-pager { display: flex; align-items: center; justify-content: center; height: 34px; touch-action: pan-y; }
-/* Back and on: quiet chevrons beside the dots; at either end the spent one fades out but keeps its place, so the dots stay centred */
-.lens-step { width: 30px; height: 34px; border: 0; padding: 0; background: none; color: var(--l-ink); opacity: .4; display: grid; place-items: center; cursor: pointer; transition: opacity .25s, transform .15s; }
-.lens-step:not(:disabled):active { opacity: .9; transform: scale(.88); }
-.lens-step:disabled { opacity: 0; pointer-events: none; }
-.lens-step svg { width: 14px; height: 14px; }
-.lens-pager .lens-dots { margin-inline: 2px; }
+/* Back and on, top right: one glass capsule the height of the close button, split by a hairline */
+.lens-stepper {
+  flex: none; display: flex; height: 42px; border-radius: var(--r-pill); overflow: hidden;
+  background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.12);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6); backdrop-filter: blur(20px) saturate(1.6);
+}
+.lens-stepper.single { visibility: hidden; }
+.lens-step { width: 31px; border: 0; padding: 0; background: none; color: #fff; display: grid; place-items: center; cursor: pointer; transition: opacity .25s, background .2s; }
+.lens-step + .lens-step { border-left: 1px solid rgba(255, 255, 255, 0.12); }
+.lens-step:not(:disabled):active { background: rgba(255, 255, 255, 0.14); }
+.lens-step:disabled { opacity: .3; cursor: default; }
+.lens-step svg { width: 17px; height: 17px; }
 /* The page's side padding mustn't squeeze the chevron off centre */
 .lens-ui > .lens-grab { padding-inline: 0; }
 .lens-pager.single { visibility: hidden; }
@@ -2918,7 +2923,9 @@ body.lens-open { overflow: hidden; }
   .lens-action { margin-top: 8px; height: 32px; font-size: 13px; padding: 0 12px 0 14px; }
   .lens-legend { min-height: 30px; padding-top: 2px; }
   .lens-key { height: 28px; font-size: 12px; padding: 0 8px; }
-  .lens-pager, .lens-step { height: 22px; }
+  .lens-pager { height: 22px; }
+  .lens-stepper { height: 36px; }
+  .lens-step { width: 30px; }
   .lens-grab { height: 18px; margin-top: 0; }
 }
 @media (max-height: 640px) {
@@ -2995,3 +3002,6 @@ body.lens-open { overflow: hidden; }
 }
 .card-bin:active { transform: scale(0.9); background: rgba(255, 90, 90, 0.18); color: #ff7b7b; }
 [data-theme="light"] .card-bin { background: rgba(0, 0, 0, 0.04); }
+[data-theme="light"] .lens-stepper { background: var(--l-glass); border-color: var(--l-edge); box-shadow: 0 4px 16px rgba(60, 40, 20, 0.08); }
+[data-theme="light"] .lens-step { color: var(--l-ink); }
+[data-theme="light"] .lens-step + .lens-step { border-left-color: var(--l-edge); }
