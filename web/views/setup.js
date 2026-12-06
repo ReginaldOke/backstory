@@ -1,5 +1,5 @@
 // Setup: pick stressors, pick helpers, reminders. Also reused from Settings to edit the lists.
-import { h, segmented, toast, iconButton, confirmSheet } from '../lib/ui.js';
+import { h, segmented, toast, iconButton, confirmSheet, vibrate } from '../lib/ui.js';
 import * as R from '../lib/repos.js';
 import { isExercise } from '../lib/repos.js';
 import * as reminders from '../lib/reminders.js';
@@ -14,7 +14,7 @@ const STEPS = ['stressors', 'helpers', 'reminders'];
 export function SetupView(ctx) {
   const editing = ctx.params.get('edit') === '1';
   // Opened from the check-in's ••• menu: start in edit mode, and go back there when done
-  const back = ctx.params.get('back'), startEditing = !!back;
+  const back = ctx.params.get('back');
   const asked = ctx.params.get('step') || 'stressors';
   // Exercise only has an editor (it isn't a setup step)
   const steps = asked === 'exercise' ? [...STEPS, 'exercise'] : STEPS;
@@ -52,6 +52,7 @@ export function SetupView(ctx) {
   }
 
   function content(id) {
+    if (editing && LISTS[id]) return listEditor(id);
     if (LISTS[id]) {
       const L = LISTS[id];
       const list = h('div', { class: 'card-grid sortable' });
@@ -60,7 +61,7 @@ export function SetupView(ctx) {
       const done = h('button', { type: 'button', class: 'chip glass done-edit', onclick: () => sort.setEditing(true) }, 'Edit');
       // Your list, in your order. Switched-off ones stay until you leave, then live in Add your own
       // (Setup offers exercise among the helpers; the editors keep it to its own page, as the check-in does)
-      const mine = editing ? L.has : f => (id === 'stressors' ? ['trigger', 'unsure'] : ['helper']).includes(f.role);
+      const mine = f => (id === 'stressors' ? ['trigger', 'unsure'] : ['helper']).includes(f.role);
       const shown = new Set(R.factors.all().filter(f => mine(f) && !f.routineId).map(f => f.id));
       const fill = () => list.replaceChildren(
         ...R.factors.all({ archived: true }).filter(f => shown.has(f.id)).sort((a, b) => a.sortWeight - b.sortWeight).map(f => h('div', { class: 'sortable-item', 'data-id': f.id },
@@ -69,16 +70,6 @@ export function SetupView(ctx) {
             detail: `${MEASURE_OPTIONS.find(([m]) => m === f.measureType)?.[1] ?? ''}${f.role === 'unsure' ? ' · not sure yet' : ''}`,
             on: !f.isArchived,
             onToggle: on => R.factors.setArchived(f.id, !on),
-          }),
-          measurePill(f),
-          // While editing, a tap on the card renames it; the tick still switches it on or off
-          h('button', {
-            type: 'button', class: 'card-toggle', 'aria-label': `Track ${f.name}`, onclick: e => {
-              const card = e.currentTarget.parentElement.querySelector('.select-card');
-              const on = card.getAttribute('aria-pressed') !== 'true';
-              card.setAttribute('aria-pressed', String(on));
-              R.factors.setArchived(f.id, !on);
-            },
           }),
           h('button', {
             type: 'button', class: 'del', 'aria-label': `Delete ${f.name}`, onclick: async () => {
@@ -96,19 +87,18 @@ export function SetupView(ctx) {
             for (const f of added) shown.add(f.id);
             if (added.length) fill();
           },
-        }, h('span', { class: 'well', 'aria-hidden': 'true' }, '+'), h('span', { class: 'card-title' }, editing ? `Add ${L.one === 'exercise' ? 'exercise' : `a ${L.one}`}` : 'Add your own')));
+        }, h('span', { class: 'well', 'aria-hidden': 'true' }, '+'), h('span', { class: 'card-title' }, 'Add your own')));
       const sort = makeSortable(list, {
         onEditChange: on => { done.hidden = on; if (!on) list.querySelector('.rename-input')?.blur(); },
         onReorder: ids => R.factors.reorder(ids),
         onTap: (item, e) => renameInline(item, R.factors.get(item.dataset.id), e.target.closest('.card-top') ? 'icon' : 'name'),
       });
       fill();
-      if (startEditing) setTimeout(() => sort.setEditing(true), 0);
       return h('div', { class: 'stack' },
-        h('div', { class: 'row between' }, h('h1', { tabindex: -1 }, editing ? L.title : L.ask), done),
-        editing ? null : h('p', { class: 'muted' }, id === 'stressors' ? 'Pick the ones you want to track.' : 'Pick the ones you do.'),
+        h('div', { class: 'row between' }, h('h1', { tabindex: -1 }, L.ask), done),
+        h('p', { class: 'muted' }, id === 'stressors' ? 'Pick the ones you want to track.' : 'Pick the ones you do.'),
         list,
-        id === 'stressors' && !editing ? h('a', { class: 'hint safety-link', href: '#/help' }, 'Back Story can’t diagnose anything. See warning signs that need a doctor ›') : null);
+        id === 'stressors' ? h('a', { class: 'hint safety-link', href: '#/help' }, 'Back Story can’t diagnose anything. See warning signs that need a doctor ›') : null);
     }
     // reminders
     const s = R.settings();
@@ -190,6 +180,59 @@ function renameInline(item, f, focus) {
   first.focus();
   first.select();
 }
+
+/**
+ * A check-in page's list, to edit: hold a card to move it, tap its name or emoji to change them, pick
+ * Time or Count from its pill, and the bin takes it off the page (back into Add, its data kept).
+ */
+function listEditor(id) {
+  const L = LISTS[id];
+  const list = h('div', { class: 'card-grid sortable editor' });
+  const mine = () => R.factors.all().filter(f => L.has(f) && !f.routineId).sort((a, b) => a.sortWeight - b.sortWeight);
+  const card = f => {
+    const item = h('div', { class: 'sortable-item', 'data-id': f.id });
+    const bin = h('button', {
+      type: 'button', class: 'card-bin', 'aria-label': `Remove ${f.name}`, onclick: async e => {
+        e.stopPropagation();
+        // Days it was logged on, not log entries: a routine can log twice in a day
+        const days = new Set(R.factors.logs(f.id).filter(l => Number(l.value) > 0).map(l => l.date)).size;
+        if (days) {
+          const ok = await confirmSheet(`Remove ${f.name}?`,
+            `You’ve logged it on ${days} day${days === 1 ? '' : 's'}. That data stays, and you can add it back any time.`, 'Remove', { danger: true });
+          if (!ok) return;
+        }
+        R.factors.setArchived(f.id, true);
+        vibrate(8);
+        // It shrinks out, and the others close up behind it
+        item.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.8)' }], { duration: 220, easing: 'ease-in' }).finished.then(fill, fill);
+      },
+    });
+    bin.innerHTML = BIN;
+    const face = h('div', { class: 'select-card edit-card', 'aria-pressed': 'true' },
+      h('span', { class: 'card-top' }, h('span', { class: 'well', 'aria-hidden': 'true' }, f.icon || ROLE_ICON[f.role]), bin),
+      h('span', { class: 'card-text' }, h('span', { class: 'card-title' }, f.name)));
+    item.append(face, measurePill(f));
+    return item;
+  };
+  const addWord = `Add ${L.one === 'exercise' ? 'exercise' : `a ${L.one}`}`;
+  const addBtn = h('button', {
+    type: 'button', class: 'select-card add', onclick: async () => {
+      await quickAddFactor({ role: L.role, exercise: !!L.exercise });
+      fill();
+    },
+  }, h('span', { class: 'well', 'aria-hidden': 'true' }, '+'), h('span', { class: 'card-title' }, addWord));
+  function fill() { list.replaceChildren(...mine().map(card), addBtn); }
+  fill();
+  // A tap on a card renames it (its emoji, or its name); holding one picks it up to move
+  list.addEventListener('click', e => {
+    const item = e.target.closest('.sortable-item');
+    if (!item || e.target.closest('.card-bin, .card-measure, .rename-card')) return;
+    renameInline(item, R.factors.get(item.dataset.id), e.target.closest('.card-top') ? 'icon' : 'name');
+  });
+  makeSortable(list, { onReorder: ids => R.factors.reorder(ids), settle: true });
+  return h('div', { class: 'stack' }, h('h1', { tabindex: -1 }, L.title), list);
+}
+const BIN = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7h15M9.5 7V5.2c0-.7.5-1.2 1.2-1.2h2.6c.7 0 1.2.5 1.2 1.2V7M6.5 7l.8 11.3c.1 1 .9 1.7 1.9 1.7h5.6c1 0 1.8-.7 1.9-1.7L17.5 7M10.2 11v5M13.8 11v5"/></svg>';
 
 // The lists an editor can open, matching the check-in's pages
 const LISTS = {

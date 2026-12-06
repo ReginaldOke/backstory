@@ -5,7 +5,7 @@ import { vibrate } from '../lib/ui.js';
 const HOLD_MS = 420;
 const SLOP = 8;
 // The controls on a card that work on their own, never starting a drag or counting as a tap on the card
-const SKIP = '.del, input, select, .card-measure, .card-toggle';
+const SKIP = '.del, input, select, .card-measure, .card-toggle, .card-bin, .select-card.add';
 const GLIDE = { duration: 320, easing: 'cubic-bezier(.2, .9, .25, 1)' };
 
 /**
@@ -47,9 +47,13 @@ function slotOf(el) {
  * grid: container whose element children with [data-id] are the sortable items.
  * onEditChange(editing), onReorder(ids in the new order).
  */
-export function makeSortable(grid, { onEditChange = () => {}, onReorder = () => {}, onTap = null }) {
+// settle: no edit mode to stay in; a hold picks a card up, and letting go puts it down and that's all
+export function makeSortable(grid, { onEditChange = () => {}, onReorder = () => {}, onTap = null, settle = false }) {
   let editing = false, press = null, drag = null, swallowClick = false;
   const items = () => [...grid.children].filter(el => el.dataset.id);
+
+  // A pointer can be gone by the time a hold completes; the hold still counts
+  const capture = id => { try { grid.setPointerCapture(id); } catch { /* no live pointer */ } };
 
   function setEditing(on) {
     if (editing === on) return;
@@ -102,6 +106,7 @@ export function makeSortable(grid, { onEditChange = () => {}, onReorder = () => 
     el.animate([{ transform: from }, { transform: 'none' }], GLIDE);
     const order = items().map(x => x.dataset.id);
     if (order.join() !== startOrder.join()) onReorder(order);
+    if (settle) setEditing(false);
   }
 
   grid.addEventListener('pointerdown', e => {
@@ -115,7 +120,7 @@ export function makeSortable(grid, { onEditChange = () => {}, onReorder = () => 
       if (!press) return;
       setEditing(true);
       swallowClick = true;
-      grid.setPointerCapture?.(press.id);
+      capture(press.id);
       startDrag(press.el, press.last ?? e);
     }, HOLD_MS);
   });
@@ -127,7 +132,7 @@ export function makeSortable(grid, { onEditChange = () => {}, onReorder = () => 
     const moved = Math.hypot(e.clientX - press.x, e.clientY - press.y) > SLOP;
     if (!moved) return;
     if (editing) {
-      grid.setPointerCapture?.(press.id);
+      capture(press.id);
       swallowClick = true;
       startDrag(press.el, e);
     } else {

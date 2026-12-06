@@ -24,7 +24,8 @@ export function quickAddFactor({ role = 'trigger', status = 'suspected', title, 
       const form = h('form', {
         class: 'stack', onsubmit: e => {
           e.preventDefault();
-          if (!name.value.trim()) return name.focus();
+          // Picked from the list below with nothing typed: Add just takes those
+          if (!name.value.trim()) return added.length ? close() : name.focus();
           added.push(R.factors.create({ name: name.value.trim(), role, measureType: measure, status, ...(exercise ? { category: 'exercise' } : {}) }));
           close();
         },
