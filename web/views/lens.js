@@ -311,7 +311,8 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
   // The day under the cursor, in full, below the chart: scroll down to it, or tap the chevron. It follows
   // the cursor, so moving through the days above changes the day it shows.
   const grabber = h('button', { type: 'button', class: 'lens-grab', 'aria-label': 'Show this day', onclick: () => daySection.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth' }) });
-  grabber.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9.5 12 15l6-5.5"/></svg>';
+  // A small handle, like the top of a sheet: there's more below (a third chevron by the pager's two was one too many)
+  grabber.append(h('i', { 'aria-hidden': 'true' }));
   const daySection = h('section', { class: 'lens-dayview', 'aria-label': 'This day' });
   let dayShown = null, dayTimer = 0;
   // One small figure, made once and moved from day to day (making one is slow); just looking, not turning
