@@ -303,9 +303,8 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
   prev.innerHTML = CHEV(0);
   const next = h('button', { type: 'button', class: 'lens-step', 'aria-label': 'Next', onclick: () => { stopTour(); step(1); } });
   next.innerHTML = CHEV(1);
-  // Where you are: a dot for each moment, the current one drawn out long. The buttons stay for screen
-  // readers and keyboards; swiping, the rings on the chart and the arrow keys do it on screen.
-  prev.classList.add('sr-only'); next.classList.add('sr-only');
+  // Where you are: a dot for each finding, the current one drawn out long, with a quiet chevron either
+  // side to step back and on (a flick across the chart does the same)
   const count = h('span', { class: 'sr-only', 'aria-live': 'polite' });
   const dots = h('div', { class: 'lens-dots', 'aria-hidden': 'true' });
   const pager = h('div', { class: 'lens-pager' }, prev, dots, count, next);
@@ -356,7 +355,15 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
   }
   const yPain = p => B.bottom - (p / 10) * (B.bottom - B.top);
   const yLine = u => B.bottom - (0.04 + u * 0.86) * (B.bottom - B.top);
-  const xAt = i => B.x + B.w / 2 + (i - v.center) * v.dayW * (B.w / W);
+  // The chart stops at its ends: near the first or last day the days stay put and the cursor walks out
+  // toward that day instead, so there's never empty space past either end (a little room is kept for
+  // a forecast just past the last day). Where all the days fit, they sit in the middle.
+  const viewCenter = () => {
+    const half = W / 2 / v.dayW, room = Math.max(0.9, 34 / v.dayW);
+    const lo = -room + half, hi = n - 1 + room - half;
+    return lo > hi ? (lo + hi) / 2 : clamp(v.center, lo, hi);
+  };
+  const xAt = i => B.x + B.w / 2 + (i - viewCenter()) * v.dayW * (B.w / W);
   const pointOf = (key, i) => {
     if (key === 'pain') { const p = story.days[i]?.pain; return p == null ? null : { x: xAt(i), y: yPain(p) }; }
     const u = smoothed.get(key)?.[i];
@@ -368,8 +375,8 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
   }
   const curve = pts => (pts.length ? smoothPath(pts, B.top - 10, B.bottom) : '');
   const visible = () => {
-    const half = W / 2 / v.dayW + 2;
-    return [Math.max(0, Math.floor(v.center - half)), Math.min(n - 1, Math.ceil(v.center + half))];
+    const half = W / 2 / v.dayW + 2, c = viewCenter();
+    return [Math.max(0, Math.floor(c - half)), Math.min(n - 1, Math.ceil(c + half))];
   };
   /** Points of a series across the days in view, with one beyond each edge so the curve runs off screen. */
   function seriesPts(get, a, b) {
@@ -495,7 +502,8 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
     const pb = c && (c.forecast ? { x: xAt(fc.i), y: yPain(fc.mid) } : pointOf('pain', c.to.i));
     const pa = c?.from && pointOf(c.from.line, c.from.i);
     callLayer.el.style.opacity = v.ui.toFixed(3);
-    for (const [k, val] of [['x1', B.x + B.w / 2], ['x2', B.x + B.w / 2], ['y1', B.top - 10], ['y2', B.bottom]]) cursorLine.setAttribute(k, val);
+    const cx = xAt(v.center);
+    for (const [k, val] of [['x1', cx], ['x2', cx], ['y1', B.top - 10], ['y2', B.bottom]]) cursorLine.setAttribute(k, val);
     cursorLine.style.opacity = overview ? 0 : st.frame === 'span' ? 0.35 : 1;
     // Hidden while its moment is scrolled out of view, rather than left stuck at the edge
     const inView = pb && pb.x > -12 && pb.x < W + 12;
@@ -641,8 +649,7 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
     count.textContent = overview ? 'All' : `${index[lens] + 1} of ${list.length}`;
     if (dots.childElementCount !== list.length) dots.replaceChildren(...list.map(() => h('i')));
     [...dots.children].forEach((d, j) => d.classList.toggle('on', !overview && j === index[lens]));
-    prev.disabled = !overview && index[lens] === 0;
-    next.disabled = !overview && index[lens] === list.length - 1;
+    pagerEnds();
     pager.classList.toggle('single', list.length < 2 && !overview);
     root.classList.toggle('overview', overview);
     // The pulse on the moment starts again each time
@@ -667,6 +674,14 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
     show(d, ms, ease, vel);
     return true;
   }
+  /** Whether there's a finding back or on from here: from a stop, its neighbours; from a free day, either side of it. */
+  function findingTo(d) {
+    if (overview) return true;
+    if (!free) return d < 0 ? index[lens] > 0 : index[lens] < stops[lens].length - 1;
+    const c = free.i;
+    return stops[lens].some(x => (d > 0 ? frameOf(x).center > c + 0.5 : frameOf(x).center < c - 0.5));
+  }
+  function pagerEnds() { prev.disabled = !findingTo(-1); next.disabled = !findingTo(1); }
   /** Out to the overview, or (from it) into the moment nearest a day, or the next one along in direction d. */
   function setOverview(on) {
     if (overview === on) return;
@@ -715,6 +730,7 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
     else { const old = head.querySelector('.lens-card:not(.out)'); if (old) { old.style.setProperty('--to', '0px'); old.classList.add('out'); setTimeout(() => old.remove(), 420); } }
     [...dots.children].forEach(x => x.classList.remove('on'));
     count.textContent = '';
+    pagerEnds();
   }
   function setLens(k) {
     free = null;
@@ -776,7 +792,7 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
   const fingers = new Map();
   let drag = null, pinch = null, held = false, lastTap = null;
   const stageX = () => stage.getBoundingClientRect().left;
-  const dayUnder = x => v.center + (x - stageX() - W / 2) / v.dayW;
+  const dayUnder = x => viewCenter() + (x - stageX() - W / 2) / v.dayW;
   const minDayW = () => Math.min(frameOf(overviewStop).dayW, frameOf(stops.moments[0] ?? overviewStop).dayW);
   const grab = e => {
     if (e.button > 0 || e.target.closest('a, button')) return;
@@ -837,9 +853,8 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
     }
     if (drag.axis !== 'x') return;
     const d = e.clientX - drag.x;
-    // Past the first or last day it gives like a rubber band
-    const raw = drag.center - d / v.dayW, lim = clamp(raw, 0, n - 1), over = (raw - lim) * v.dayW;
-    v.center = lim + (Math.sign(over) * Math.abs(over) ** 0.8) / v.dayW;
+    // The days stop at the first and the last: nothing to drag into past either end
+    v.center = clamp(drag.center - d / v.dayW, 0, n - 1);
     tweens.delete('drag');
     v.drag = clamp(d / W, -1, 1);
   };
@@ -885,8 +900,13 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
     // The finger's speed over its last tenth of a second: none if it had stopped before lifting
     const now = performance.now(), recent = (d.samples ?? []).filter(p => now - p.t < 100);
     const vx = recent.length >= 2 ? (recent.at(-1).x - recent[0].x) / Math.max(16, recent.at(-1).t - recent[0].t) : 0;
+    // A flick goes to the next finding that way (when there is one); a slower drag scrolls freely, landing
+    // on a finding only if it stops near one
+    const dir = vx < 0 ? 1 : -1;
+    if (!overview && Math.abs(vx) > FLICK && Math.abs(dx) > 24 && findingTo(dir)) { step(dir, 900, easeOut, -vx / v.dayW); return; }
     settle(-vx / v.dayW);
   };
+  const FLICK = 0.45; // px per ms
   // Glide on at the finger's speed and slow to a stop. Coming to rest near a finding's dot, it lands on
   // the dot instead, carried there from the same speed; anywhere else it rests on the nearest day, and
   // the words above tell that day.
@@ -959,7 +979,7 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
     const now = performance.now();
     wheelV = now - wheelAt < 80 ? 0.6 * wheelV + 0.4 * (d / Math.max(8, now - wheelAt)) : 0;
     wheelAt = now;
-    v.center = clamp(v.center + d / v.dayW, -0.4, n - 0.6);
+    v.center = clamp(v.center + d / v.dayW, 0, n - 1);
     clearTimeout(wheelTimer);
     // A trackpad keeps sending its own glide after the fingers lift, so settle only once it's quiet
     wheelTimer = setTimeout(() => settle(0), 140);
@@ -1013,8 +1033,9 @@ export function openLens({ from = null, home = null, focus = 'now', lens: startL
     }
     // Depth: the layers part while the days are moving and close up again at rest, so a settled moment
     // lines up exactly; the frame leans with the drag
-    const signed = (v.center - lastCenter) * v.dayW, speed = Math.abs(signed);
-    lastCenter = v.center;
+    // Judged by how the days themselves move: at either end only the cursor does, and nothing leans
+    const vc = viewCenter(), signed = (vc - lastCenter) * v.dayW, speed = Math.abs(signed);
+    lastCenter = vc;
     // The frame leans into the direction the days are travelling, harder the faster they go, and comes
     // back level at rest: forward in time tips one way, back in time the other
     lean += (clamp(-signed / 18, -1, 1) - lean) * (Math.abs(signed) > 0.3 ? 0.18 : 0.08);

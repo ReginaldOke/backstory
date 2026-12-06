@@ -2829,6 +2829,14 @@ body.lens-open { overflow: hidden; }
 
 /* Where you are among the moments: dots, the current one drawn out into a pill */
 .lens-pager { display: flex; align-items: center; justify-content: center; height: 34px; touch-action: pan-y; }
+/* Back and on: quiet chevrons beside the dots; at either end the spent one fades out but keeps its place, so the dots stay centred */
+.lens-step { width: 36px; height: 34px; border: 0; padding: 0; background: none; color: var(--l-ink); opacity: .5; display: grid; place-items: center; cursor: pointer; transition: opacity .25s, transform .15s; }
+.lens-step:not(:disabled):active { opacity: .9; transform: scale(.88); }
+.lens-step:disabled { opacity: 0; pointer-events: none; }
+.lens-step svg { width: 16px; height: 16px; }
+.lens-pager .lens-dots { margin-inline: 6px; }
+/* The page's side padding mustn't squeeze the chevron off centre */
+.lens-ui > .lens-grab { padding-inline: 0; }
 .lens-pager.single { visibility: hidden; }
 .lens-dots { display: flex; align-items: center; gap: 6px; }
 .lens-dots i { width: 6px; height: 6px; border-radius: 3px; background: var(--l-ink); opacity: .28; transition: width .45s var(--ease-out), opacity .3s; }
@@ -2909,7 +2917,7 @@ body.lens-open { overflow: hidden; }
   .lens-action { margin-top: 8px; height: 32px; font-size: 13px; padding: 0 12px 0 14px; }
   .lens-legend { min-height: 30px; padding-top: 2px; }
   .lens-key { height: 28px; font-size: 12px; padding: 0 8px; }
-  .lens-pager { height: 22px; }
+  .lens-pager, .lens-step { height: 22px; }
   .lens-grab { height: 18px; margin-top: 0; }
 }
 @media (max-height: 640px) {
