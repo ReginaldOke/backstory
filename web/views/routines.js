@@ -13,7 +13,6 @@ import { calmFor } from '../lib/calm.js';
 import { keepAwake, openVideo } from '../lib/native.js';
 import { dragHandles } from './sortable.js';
 import { libraryRoutine } from '../lib/routine-library.js';
-import { emojiFor } from '../lib/labels.js';
 import { readRoutine } from '../lib/routine-import.js';
 import { readRoutineFile } from '../lib/routine-files.js';
 import { nameForMoves, nameForSplit, nameDays, freshName } from '../lib/routine-name.js';
@@ -712,27 +711,6 @@ const PLAY = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor
 const UNDO = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>';
 const INFO = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11.2v5"/><circle cx="12" cy="7.9" r="1.15" fill="currentColor" stroke="none"/></svg>';
 // Emoji offered when changing a routine's own; any other can be typed in the box after them
-const ROUTINE_EMOJI = ['🧘', '🤸', '🏋️', '💪', '🛡️', '🎯', '🦵', '🚶', '🏊', '☯️', '🪷', '🌬️', '🌿'];
-
-/**
- * The routine's emoji beside its name: tap it to pick another from a short row, or type any emoji
- * into the box at the end of the row.
- */
-function emojiPicker(s) {
-  const current = () => s.icon || emojiFor(`${s.group ?? ''} ${s.name}`, { exercise: true });
-  const btn = h('button', { type: 'button', class: 'well emoji-btn', 'aria-label': 'Change the emoji', 'aria-expanded': 'false' }, current());
-  const own = h('input', {
-    type: 'text', class: 'emoji-own', placeholder: '🙂', 'aria-label': 'Any emoji', maxlength: 8, enterkeyhint: 'done',
-    oninput: e => { const m = e.target.value.match(/\p{Extended_Pictographic}(\u200d\p{Extended_Pictographic}|\ufe0f)*/u); if (m) choose(m[0]); },
-  });
-  const row = h('div', { class: 'emoji-row', hidden: true, role: 'group', 'aria-label': 'Emoji' },
-    ROUTINE_EMOJI.map(e => h('button', { type: 'button', class: 'emoji-opt', 'aria-label': e, onclick: () => choose(e) }, e)), own);
-  const open = on => { row.hidden = !on; btn.setAttribute('aria-expanded', String(on)); if (on) row.querySelectorAll('.emoji-opt').forEach(b => b.classList.toggle('on', b.textContent === current())); };
-  function choose(e) { s.icon = e; btn.textContent = e; own.value = ''; vibrate(6); open(false); }
-  btn.onclick = () => { open(row.hidden); vibrate(4); };
-  return { btn, row };
-}
-
 /**
  * One page per routine: tap the title to rename it, set reps by typing or swiping the box (+ adds a
  * second box, for weight or a note), hold a row to drag it, swipe a row left to delete it, set how hard
@@ -1331,7 +1309,6 @@ export function RoutineView(ctx) {
   }
 
   if (!r) setTimeout(() => title.focus(), 50);
-  const picker = emojiPicker(s);
   // A routine from the library links back to its page: what it's for and the research behind it
   const lib = r?.libraryId ? libraryRoutine(r.libraryId) : null;
   const info = lib ? h('a', { class: 'info-btn', href: `#/routines/browse/${lib.id}`, 'aria-label': `About ${lib.name}`, title: 'About this routine' }) : null;
@@ -1358,8 +1335,7 @@ export function RoutineView(ctx) {
       iconButton('‹', 'Back', () => history.back()),
       date === localDate() ? h('span') : h('span', { class: 'eyebrow' }, dayLabel(date)),
       h('div', { class: 'row tight' }, undoBtn, chartBtn, importBtn, play, done)),
-    h('div', { class: 'title-row' }, picker.btn, title, info),
-    picker.row,
+    h('div', { class: 'title-row' }, title, info),
     variationTabs(),
     progress,
     fillBody()), s);
