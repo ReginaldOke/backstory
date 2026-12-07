@@ -55,6 +55,7 @@ body {
   overflow-x: hidden;
   position: relative;
 }
+body.no-tabs { padding-bottom: calc(env(safe-area-inset-bottom) + 32px); }
 body.in-flow { padding-bottom: 0; }
 
 /* Background: desaturated light pooling on charcoal (the frosted-photo look of the references),
@@ -263,7 +264,7 @@ input[type="range"] { accent-color: #fff; }
   display: flex; gap: 4px; padding: 6px; border-radius: var(--r-pill); z-index: 20;
   background: rgba(28, 28, 30, 0.6);
 }
-body.in-flow #tabs { display: none; }
+body.in-flow #tabs, body.no-tabs #tabs { display: none; }
 #tabs a {
   width: 72px; height: 56px; border-radius: var(--r-pill); display: grid; place-items: center; align-content: center; gap: 1px;
   text-decoration: none; color: var(--ink-3); font-size: 18px;

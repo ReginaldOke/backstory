@@ -108,8 +108,11 @@ function render() {
   document.body.classList.toggle('in-flow', !!opts.flow);
   // Only Today gets the colourful glow; every other screen is plain and darker
   document.body.classList.toggle('on-home', view === HomeView);
-  // A routine's page and the Check in tab (the list, a day's page, the check-in itself) are plain black, with no grain
-  document.body.classList.toggle('plain-black', [RoutineView, CheckinsView, CheckinDetailView, CheckinView].includes(view));
+  // Off the four main tabs (a day, a pattern, a routine, the check-in…) the page is plain black, with no
+  // grain, and the tab bar steps away
+  const offTab = ![HomeView, CheckinsView, RoutinesView, SettingsView].includes(view);
+  document.body.classList.toggle('plain-black', offTab);
+  document.body.classList.toggle('no-tabs', offTab);
   window.scrollTo(0, 0);
   for (const a of tabs.querySelectorAll('a')) {
     const p = a.dataset.path;
