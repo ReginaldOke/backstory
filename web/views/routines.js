@@ -666,7 +666,7 @@ function progressView(session, past) {
 // A play mark in a rounded frame: watch a video
 const WATCH = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="4"/><path d="M10.5 9.5v5l4.2-2.5z" fill="currentColor"/></svg>';
 // A move's boxes and sets: reps plus up to four more boxes, and up to ten sets
-const MAX_BOXES = 5, MAX_SETS = 10, SEP = ' · ';
+const MAX_BOXES = 5, SEP = ' · ';
 const MIC = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="2" width="8" height="12.5" rx="4"/><path d="M4.5 11a7.5 7.5 0 0 0 15 0M12 18.5V22"/></svg>';
 const REPEAT = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 2l4 4-4 4"/><path d="M3 11v-1a4 4 0 0 1 4-4h14"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v1a4 4 0 0 1-4 4H3"/></svg>';
 // Plus and minus drawn on the repeat icon's grid, so they match it in size and weight
@@ -837,7 +837,7 @@ export function RoutineView(ctx) {
         // "3 × 8" becomes three sets of 8. After that a new set starts as a copy of the last, so it's
         // one tap for the same again
         const split = !it.rows.length && /^\s*(\d+)\s*[×x*]\s*(.+)$/i.exec(it.did ?? '');
-        if (split && Number(split[1]) > 1 && Number(split[1]) <= MAX_SETS) {
+        if (split && Number(split[1]) > 1) {
           it.did = it.dose = split[2].trim();
           for (let k = 1; k < Number(split[1]); k++) it.rows.push({ did: it.did, extra: it.extra ?? '' });
         } else {
@@ -880,7 +880,6 @@ export function RoutineView(ctx) {
     function paintMove() {
       scrollers.length = 0;
       plus.hidden = cols >= MAX_BOXES - 1;
-      repeatBtn.hidden = it.rows.length >= MAX_SETS - 1;
       main.replaceChildren(name, h('span', { class: 'log-tools' }, repeatBtn, plus), fields(it, 0));
       setLines.replaceChildren(...it.rows.map((x, j) => carrySet(x, h('div', { class: 'log-line log-set' },
         // Each set is named, lighter than the move: "Push-ups (2)", "(3)" and so on until it's renamed (a
@@ -934,8 +933,26 @@ export function RoutineView(ctx) {
 
     const inner = editOnTap(h('div', { class: 'log-inner' }, main, setLines));
     const del = h('button', { type: 'button', class: 'log-del', 'aria-label': `Delete ${it.name || 'move'}`, onclick: () => remove() }, 'Delete');
-    const row = h('div', { class: 'log-row drag-row' }, del, inner);
+    const row = h('div', { class: 'log-row' }, del, inner);
     rowItem.set(row, it);
+    // Hold the move to carry it, sets and all: into a gap to put it there, or onto another move to join it
+    holdToCarry(inner, {
+      skip: '.did-input, .extra-add, .log-fields, input:not([readonly])',
+      targetAt: (px, py) => dropAt(px, py, it, true), hint: showDrop,
+      onLift: () => { closeOpen(); list.classList.add('dragging'); },
+      onEnd: () => list.classList.remove('dragging'),
+      swallow: ms => { swallowUntil = performance.now() + ms; },
+      onDrop: t => {
+        if (t.it) return joinMove(it, t.it);
+        const from = s.items.indexOf(it), to = t.gap > from ? t.gap - 1 : t.gap;
+        s.items.splice(from, 1);
+        s.items.splice(to, 0, it);
+        s.touched = true;
+        paint();
+        vibrate(6);
+        return rowsNow().find(el => rowItem.get(el) === it)?.querySelector('.log-inner');
+      },
+    });
 
     async function remove() {
       // A move with sets or several boxes filled in asks first; a bare one just goes
@@ -1002,17 +1019,19 @@ export function RoutineView(ctx) {
   // or the gap between two moves (near a row's top or bottom edge), where it becomes a move of its own.
   // Over its own move, a set goes to a new place among the move's other sets.
   const rowsNow = () => [...list.children].filter(el => rowItem.has(el));
-  function dropAt(x, y, from = null) {
+  // A whole move (whole) has nowhere new to go over itself or the gaps either side of it
+  function dropAt(x, y, from = null, whole = false) {
     const box = list.getBoundingClientRect();
     if (x < box.left - 24 || x > box.right + 24 || y < box.top - 32 || y > box.bottom + 44) return null;
     const rows = rowsNow();
-    const gap = (i, at) => ({ gap: i, y: at });
+    const own = whole ? rows.findIndex(el => rowItem.get(el) === from) : -1;
+    const gap = (i, at) => (own >= 0 && (i === own || i === own + 1) ? null : { gap: i, y: at });
     for (const [i, el] of rows.entries()) {
-      const r = el.getBoundingClientRect(), edge = Math.min(14, r.height * 0.28);
+      const r = el.getBoundingClientRect(), edge = Math.min(16, r.height * 0.3);
       if (y < r.top + edge) return gap(i, r.top);
       if (y > r.bottom - edge) continue;
       const it = rowItem.get(el);
-      if (it === from) return slotIn(el, y);
+      if (it === from) return whole ? null : slotIn(el, y);
       return it.name.trim() ? { el, it } : null;
     }
     return gap(rows.length, rows.length ? rows.at(-1).getBoundingClientRect().bottom : box.top);
@@ -1060,6 +1079,26 @@ export function RoutineView(ctx) {
     if (!it.name.trim()) unlock(row?.querySelector('.log-name'));
     return line === it ? row?.querySelector('.log-line') : row?.querySelector('.log-set:last-child');
   }
+  /**
+   * A move dropped onto another joins it: each of its sets becomes a set there, named for what it was, so
+   * "Side plank" dropped on "Curl-up" reads Curl-up, then Side plank. Dragging a set out undoes it.
+   */
+  function joinMove(from, to) {
+    const name = from.name.trim();
+    const add = [from, ...(from.rows ?? [])].map(x => {
+      const base = x !== from && x.label?.trim() ? stripNumber(x.label.trim()) : name;
+      return { did: x.did ?? '', extra: x.extra ?? '', ...(base && key(base) !== key(to.name) ? { label: base } : {}) };
+    });
+    s.items.splice(s.items.indexOf(from), 1);
+    (to.rows ??= []).push(...add);
+    add.forEach((line, i) => arriving.set(line, i * 40));
+    if (from.done) to.done = true;
+    if (name && s.timedMoves?.has(name) && to.name.trim()) s.timedMoves.add(to.name.trim());
+    s.touched = true;
+    paint();
+    paintActions();
+    return rowsNow().find(el => rowItem.get(el) === to)?.querySelector('.log-set:last-child');
+  }
   // A recording dropped from the timer: kept with the day's session straight away
   function dropRecording(t, target) {
     const base = stripNumber(t.name.trim());
@@ -1069,11 +1108,6 @@ export function RoutineView(ctx) {
     return landed;
   }
   paint();
-  // Hold a row (its name or the space around it, not a box or a set) to lift it, then drag
-  dragHandles(list, {
-    hold: true, skip: '.did-input, .extra-add, .log-fields, input:not([readonly]), .log-del', onLift: closeOpen, scale: 1.02,
-    onReorder: rows => { s.items.splice(0, s.items.length, ...rows.map(x => rowItem.get(x))); },
-  });
   const closeOnTapAway = e => { if (openRow && !openRow.contains(e.target)) closeOpen(); };
   document.addEventListener('pointerdown', closeOnTapAway, { capture: true });
   ctx.onCleanup(() => document.removeEventListener('pointerdown', closeOnTapAway, { capture: true }));
@@ -1502,10 +1536,14 @@ const CARRY_EASE = 'cubic-bezier(.2, .9, .25, 1)';
  */
 function carried(src, x, y, { targetAt, hint = () => {}, onDrop, onEnd = () => {} }) {
   const box = src.getBoundingClientRect();
+  // A move laid out with its boxes under its name keeps that look in the hand
   const ghost = src.cloneNode(true);
+  if (src.closest('.log-row.stacked')) ghost.classList.add('stacked');
+  ghost.classList.remove('carried');
   ghost.classList.add('sw-ghost');
   Object.assign(ghost.style, { position: 'fixed', left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, margin: 0, zIndex: 50, pointerEvents: 'none' });
-  document.body.append(ghost);
+  // Inside the page, so it's drawn by the page's own styles
+  (src.closest('.routine-page') ?? document.body).append(ghost);
   ghost.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.04)' }], { duration: 200, easing: CARRY_EASE, fill: 'forwards' });
   const dx = x - box.left, dy = y - box.top;
   let target = null, at = { x, y }, raf = 0;
@@ -1553,8 +1591,9 @@ function holdToCarry(el, { skip, onLift = () => {}, swallow = () => {}, onEnd = 
   const HOLD = 380, SLOP = 8;
   let press = null, lifted = null;
   el.addEventListener('pointerdown', e => {
-    if (e.button > 0 || e.target.closest(skip)) return;
-    e.dragClaimed = true; // the list's own hold (lifting the whole move) leaves this one alone
+    // Holds nest (a set inside its move): the innermost one takes it
+    if (e.button > 0 || e.dragClaimed || e.target.closest(skip)) return;
+    e.dragClaimed = true;
     press = { x: e.clientX, y: e.clientY, id: e.pointerId, mouse: e.pointerType === 'mouse' };
     press.timer = setTimeout(lift, HOLD);
   });

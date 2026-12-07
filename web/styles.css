@@ -1929,9 +1929,9 @@ html, body { overflow-x: clip; }
 .sets-add svg { display: block; }
 /* Boxes that need more room than beside the name sit on a line of their own under it, on every line of
    the move so the columns still line up. Past even that, they scroll sideways, fading at the edge */
-.log-row.stacked .log-line { flex-wrap: wrap; row-gap: 6px; }
-.log-row.stacked .log-fields { flex-basis: 100%; max-width: none; justify-content: flex-end; }
-.log-row.stacked .log-sets .log-line { padding-top: 4px; }
+.log-row.stacked .log-line, .sw-ghost.stacked .log-line, .sw-ghost.stacked.log-line { flex-wrap: wrap; row-gap: 6px; }
+.log-row.stacked .log-fields, .sw-ghost.stacked .log-fields { flex-basis: 100%; max-width: none; justify-content: flex-end; }
+.log-row.stacked .log-sets .log-line, .sw-ghost.stacked .log-sets .log-line { padding-top: 4px; }
 .extra-input { text-overflow: ellipsis; }
 .routine-page .log-line > .log-name, .log-gap { min-width: 92px; text-overflow: ellipsis; }
 .log-fields { flex: 0 1 auto; min-width: 0; max-width: 60%; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
@@ -2581,7 +2581,7 @@ button.prog-name { background: none; border: 0; padding: 0; color: inherit; font
 input.tap-edit[readonly] { pointer-events: none; }
 .routine-page .log-inner { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 .routine-page .log-inner input:not([readonly]) { -webkit-user-select: text; user-select: text; }
-.log-set.carried { opacity: .25; transition: opacity .15s; }
+.log-set.carried, .log-inner.carried { opacity: .25; transition: opacity .15s; }
 /* Between two moves: where a carried line would become a move of its own */
 .drop-line {
   position: fixed; top: 0; height: 2px; border-radius: 1px; background: #74d4c0; box-shadow: 0 0 10px rgba(116, 212, 192, 0.8);
