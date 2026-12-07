@@ -2219,6 +2219,11 @@ button.prog-name { background: none; border: 0; padding: 0; color: inherit; font
 .tone-violet { --w1: 227, 166, 245; --w2: 143, 196, 255; }
 .tone-green { --w1: 163, 225, 154; --w2: 116, 212, 192; }
 .tone-calm { --w1: 255, 196, 160; --w2: 186, 160, 240; }
+.tone-coral { --w1: 255, 128, 104; --w2: 255, 176, 120; }
+.tone-sky { --w1: 110, 168, 255; --w2: 116, 222, 240; }
+.tone-gold { --w1: 240, 214, 96; --w2: 250, 164, 84; }
+.tone-rose { --w1: 255, 132, 196; --w2: 206, 140, 255; }
+.tone-indigo { --w1: 132, 118, 250; --w2: 110, 168, 255; }
 .lib-art { background: radial-gradient(90% 80% at 30% 20%, rgba(var(--w1), .26), transparent 70%), radial-gradient(80% 70% at 80% 90%, rgba(var(--w2), .22), transparent 70%); }
 /* A routine's page: its colour washes in behind the top, edge to edge, and fades into the page */
 .library-detail { position: relative; }
@@ -3043,3 +3048,6 @@ a.lib-art { text-decoration: none; color: inherit; -webkit-tap-highlight-color: 
   font: 400 40px/1 'Italiana', serif; -webkit-text-stroke: .4px currentColor; color: var(--ink); opacity: .9; letter-spacing: .02em; }
 .lib-art.wordy .lib-word { visibility: visible; }
 .lib-art.wordy .lib-mins { visibility: hidden; }
+/* On Routines the colour is how you tell your routines apart, so each card's main colour leads */
+.routine-list .lib-art { background: radial-gradient(120% 90% at 30% 25%, rgba(var(--w1), .42), transparent 75%), radial-gradient(80% 60% at 80% 95%, rgba(var(--w2), .2), transparent 70%); }
+[data-theme="light"] .routine-list .lib-art { background: radial-gradient(120% 90% at 30% 25%, rgba(var(--w1), .5), transparent 75%), radial-gradient(80% 60% at 80% 95%, rgba(var(--w2), .25), transparent 70%); }

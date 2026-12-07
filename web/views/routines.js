@@ -31,8 +31,9 @@ export function RoutinesView() {
   const cards = h('div', { class: 'routine-list' });
   repaintList = () => {
     const today = localDate();
-    cards.replaceChildren(...groupsOf(R.routines.all()).map(days => {
-      const card = days.length > 1 || days[0].group ? groupCard(days, today) : routineCard(days[0], today);
+    const all = groupsOf(R.routines.all()), tones = tonesFor(all);
+    cards.replaceChildren(...all.map((days, i) => {
+      const card = days.length > 1 || days[0].group ? groupCard(days, today, tones[i]) : routineCard(days[0], today, tones[i]);
       card.classList.add('drag-row');
       card.dataset.ids = days.map(r => r.id).join(',');
       return card;
@@ -92,10 +93,10 @@ function groupsOf(list) {
  * One card for the group: its name opens the first variation; below, a row per variation. Each row
  * opens that variation; the tick sits apart at the far end, so opening one never ticks it by accident.
  */
-function groupCard(days, today) {
+function groupCard(days, today, tone) {
   const status = doneStatus(days, today);
   const first = `#/routine/${days[0].id}`;
-  return h('section', { class: `lib-card glass routine-card group-card tone-${toneOf(days[0], days[0].group)}` },
+  return h('section', { class: `lib-card glass routine-card group-card tone-${tone}` },
     // The colour panel opens the first variation, as the name does
     letterArt(days[0].group, first),
     h('div', { class: 'lib-text' },
@@ -111,10 +112,10 @@ function groupCard(days, today) {
       }))));
 }
 
-function routineCard(r, today) {
+function routineCard(r, today, tone) {
   const status = doneStatus([r], today);
   const done = R.routines.completionsOn(today, r.id).length > 0;
-  return h('a', { class: `lib-card glass routine-card tone-${toneOf(r, r.name)}`, href: `#/routine/${r.id}`, 'aria-label': `${r.name}${status ? `, ${status}` : ''}. Open` },
+  return h('a', { class: `lib-card glass routine-card tone-${tone}`, href: `#/routine/${r.id}`, 'aria-label': `${r.name}${status ? `, ${status}` : ''}. Open` },
     letterArt(r.name),
     h('div', { class: 'lib-text' },
       h('div', { class: 'routine-head' }, h('strong', {}, r.name), doneToggle(r, today, done)),
@@ -135,13 +136,24 @@ const fitWords = list => {
     art.classList.toggle('wordy', word.textContent.length > 1 && word.offsetHeight + 40 <= art.clientHeight);
   }
 };
-const TONES = ['cool', 'warm', 'violet', 'green', 'calm'];
+// Ten clearly different colours, ordered so neighbours in the list stay far apart
+const TONES = ['cool', 'warm', 'violet', 'green', 'coral', 'sky', 'gold', 'rose', 'indigo', 'calm'];
 export const kindTone = kind => ({ Strength: 'warm', Stretch: 'cool', Mixed: 'violet', Activity: 'green', Mind: 'calm' })[kind] ?? 'cool';
-/** A routine from Browse keeps its colour there; one of your own gets one by its name, the same each time. */
-const toneOf = (r, name) => {
-  const lib = r.libraryId && libraryRoutine(r.libraryId);
-  return lib ? kindTone(lib.kind) : TONES[[...name].reduce((n, c) => n + c.charCodeAt(0), 0) % TONES.length];
-};
+/**
+ * A colour for each card, all different while there are colours to go round. A routine from Browse
+ * asks for its colour there, one of your own for one picked by its name, so it keeps it from day to day;
+ * if an earlier card already has it, it takes the next one free.
+ */
+function tonesFor(list) {
+  const used = new Set();
+  return list.map(days => {
+    const r = days[0], name = r.group ?? r.name, lib = r.libraryId && libraryRoutine(r.libraryId);
+    let i = lib ? TONES.indexOf(kindTone(lib.kind)) : [...name].reduce((n, c) => n + c.charCodeAt(0), 0) % TONES.length;
+    for (let k = 0; k < TONES.length && used.has(TONES[i]); k++) i = (i + 1) % TONES.length;
+    used.add(TONES[i]);
+    return TONES[i];
+  });
+}
 
 /** "3 × 4 · 10 s hold": a move's target, with its second box when it has one. */
 export const doseText = it => [it.dose, it.extra].filter(Boolean).join(' · ');
