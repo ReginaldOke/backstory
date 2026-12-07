@@ -94,31 +94,42 @@ function groupsOf(list) {
 function groupCard(days, today) {
   const status = doneStatus(days, today);
   const first = `#/routine/${days[0].id}`;
-  return h('section', { class: 'card glass routine-card group-card' },
-    h('a', { class: 'routine-head', href: first, 'aria-label': `${days[0].group}. Open ${days[0].name}` },
-      h('span', { class: 'well', 'aria-hidden': 'true' }, R.routineIcon({ name: days[0].group })),
-      h('div', { class: 'grow' }, h('h2', {}, days[0].group), status ? h('p', { class: 'hint' }, status) : null)),
-    h('ul', { class: 'variation-list' }, days.map(r => {
+  return h('section', { class: `lib-card glass routine-card group-card tone-${toneOf(days[0], days[0].group)}` },
+    letterArt(days[0].group),
+    h('div', { class: 'lib-text' },
+      h('a', { class: 'routine-head', href: first, 'aria-label': `${days[0].group}. Open ${days[0].name}` }, h('strong', {}, days[0].group)),
+      status ? h('span', { class: 'lib-meta' }, status) : null,
+      h('ul', { class: 'variation-list' }, days.map(r => {
       const done = R.routines.completionsOn(today, r.id).length > 0;
       return h('li', { class: `variation-row${done ? ' done' : ''}` },
         h('a', { class: 'variation-open', href: `#/routine/${r.id}`, 'aria-label': `${R.routineLabel(r)}. Open` },
           h('span', { class: 'variation-name' }, r.name),
-          h('span', { class: 'hint' }, `${r.items.length} move${r.items.length === 1 ? '' : 's'}`),
-          h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')),
+          h('span', { class: 'variation-moves' }, r.items.map(it => it.name).join(', '))),
         doneToggle(r, today, done));
-    })));
+      }))));
 }
 
 function routineCard(r, today) {
   const status = doneStatus([r], today);
   const done = R.routines.completionsOn(today, r.id).length > 0;
-  return h('a', { class: 'card glass routine-card', href: `#/routine/${r.id}`, 'aria-label': `${r.name}${status ? `, ${status}` : ''}. Open` },
-    h('div', { class: 'routine-head' },
-      h('span', { class: 'well', 'aria-hidden': 'true' }, R.routineIcon(r)),
-      h('div', { class: 'grow' }, h('h2', {}, r.name), status ? h('p', { class: 'hint' }, status) : null),
-      doneToggle(r, today, done)),
-    h('ol', { class: 'moves' }, r.items.map(it => h('li', {}, h('span', {}, it.name), h('span', { class: 'hint' }, doseText(it))))));
+  return h('a', { class: `lib-card glass routine-card tone-${toneOf(r, r.name)}`, href: `#/routine/${r.id}`, 'aria-label': `${r.name}${status ? `, ${status}` : ''}. Open` },
+    letterArt(r.name),
+    h('div', { class: 'lib-text' },
+      h('div', { class: 'routine-head' }, h('strong', {}, r.name), doneToggle(r, today, done)),
+      // The moves in a line or two, where the Browse card has its tagline, so every card keeps one height
+      h('span', { class: 'lib-tag' }, r.items.map(it => it.name).join(', ')),
+      h('span', { class: 'lib-meta' }, [`${r.items.length} move${r.items.length === 1 ? '' : 's'}`, status].filter(Boolean).join(' · '))));
 }
+
+/** Drawn like the Browse cards: a wash of colour with the routine's first letter set large. */
+const letterArt = name => h('div', { class: 'lib-art', 'aria-hidden': 'true' }, h('span', { class: 'lib-mins' }, (name.trim()[0] ?? '·').toUpperCase()));
+const TONES = ['cool', 'warm', 'violet', 'green', 'calm'];
+export const kindTone = kind => ({ Strength: 'warm', Stretch: 'cool', Mixed: 'violet', Activity: 'green', Mind: 'calm' })[kind] ?? 'cool';
+/** A routine from Browse keeps its colour there; one of your own gets one by its name, the same each time. */
+const toneOf = (r, name) => {
+  const lib = r.libraryId && libraryRoutine(r.libraryId);
+  return lib ? kindTone(lib.kind) : TONES[[...name].reduce((n, c) => n + c.charCodeAt(0), 0) % TONES.length];
+};
 
 /** "3 × 4 · 10 s hold": a move's target, with its second box when it has one. */
 export const doseText = it => [it.dose, it.extra].filter(Boolean).join(' · ');

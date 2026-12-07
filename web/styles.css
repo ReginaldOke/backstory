@@ -3023,3 +3023,17 @@ body.lens-open { overflow: hidden; }
 .routine-page .reminder-row .x { width: 36px; height: 36px; margin-left: auto; font-size: 15px; }
 .routine-page .reminder-days { order: 3; flex: 1 0 100%; justify-content: space-between; gap: 6px; }
 .routine-page .reminder-days button { flex: 0 0 auto; width: 38px; max-width: none; font-size: 13px; }
+
+/* Routines: each card drawn like a Browse card, with the routine's first letter in the wash of colour */
+.routine-list .lib-card { animation: none; }
+.routine-list .lib-art { width: 84px; }
+.routine-list .lib-mins { font-size: 44px; }
+.routine-list .lib-text { flex: 1; gap: 4px; padding: 14px 16px; }
+.routine-list .routine-head { display: flex; align-items: flex-start; gap: 12px; }
+.routine-list .routine-head strong { flex: 1; min-width: 0; padding-top: 2px; }
+.routine-list .variation-list { margin: 2px 0 0; }
+/* The press highlight reaches past the text on the left, as far as it leaves before the tick on the right */
+.routine-list .variation-open { padding: 0 10px; margin-left: -10px; gap: 12px; min-height: 46px; }
+.routine-list .variation-row { gap: 8px; }
+.routine-list .variation-name { flex: none; min-width: 14px; font-weight: 500; }
+.variation-moves { flex: 1; min-width: 0; font-size: 13px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

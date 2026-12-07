@@ -5,10 +5,9 @@ import { h, iconButton, vibrate } from '../lib/ui.js';
 import * as R from '../lib/repos.js';
 import { ROUTINE_LIBRARY, libraryRoutine, fromLibrary } from '../lib/routine-library.js';
 import { MoveFigure } from './figure.js';
-import { doseText } from './routines.js';
+import { doseText, kindTone as tone } from './routines.js';
 
 const added = id => R.routines.all().find(r => r.libraryId === id);
-const tone = kind => ({ Strength: 'warm', Stretch: 'cool', Mixed: 'violet', Activity: 'green', Mind: 'calm' })[kind] ?? 'cool';
 
 export function BrowseView() {
   const cards = ROUTINE_LIBRARY.map((r, i) => {
