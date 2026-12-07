@@ -1461,7 +1461,7 @@ body:not(.on-home) .ambient::after {
 }
 [data-theme="light"] body:not(.on-home) .ambient::after { opacity: 0.15; filter: invert(1); }
 body.plain-black .ambient::after, body.plain-black::after { display: none; }
-:root:not([data-theme="light"]) body.plain-black { background: #000; }
+:root:not([data-theme="light"]) body.plain-black { background: #000; --bg: #000; }
 :root:not([data-theme="light"]) body.plain-black .ambient { background: #000; }
 
 /* Tab bar icons: one line set, same size and stroke */
