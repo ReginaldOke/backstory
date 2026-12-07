@@ -3037,3 +3037,9 @@ body.lens-open { overflow: hidden; }
 .routine-list .variation-row { gap: 8px; }
 .routine-list .variation-name { flex: none; min-width: 14px; font-weight: 500; }
 .variation-moves { flex: 1; min-width: 0; font-size: 13px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+a.lib-art { text-decoration: none; color: inherit; -webkit-tap-highlight-color: transparent; }
+/* The first word, set up the panel like a book's spine, read from the bottom */
+.lib-word { position: absolute; left: 50%; top: 50%; translate: -50% -50%; writing-mode: vertical-rl; rotate: 180deg; white-space: nowrap; visibility: hidden;
+  font: 400 40px/1 'Italiana', serif; -webkit-text-stroke: .4px currentColor; color: var(--ink); opacity: .9; letter-spacing: .02em; }
+.lib-art.wordy .lib-word { visibility: visible; }
+.lib-art.wordy .lib-mins { visibility: hidden; }

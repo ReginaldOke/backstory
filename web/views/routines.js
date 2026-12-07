@@ -37,6 +37,7 @@ export function RoutinesView() {
       card.dataset.ids = days.map(r => r.id).join(',');
       return card;
     }));
+    requestAnimationFrame(() => fitWords(cards));
   };
   repaintList();
   // Hold a card, then drag, to move it; hold and let go for its options
@@ -95,7 +96,8 @@ function groupCard(days, today) {
   const status = doneStatus(days, today);
   const first = `#/routine/${days[0].id}`;
   return h('section', { class: `lib-card glass routine-card group-card tone-${toneOf(days[0], days[0].group)}` },
-    letterArt(days[0].group),
+    // The colour panel opens the first variation, as the name does
+    letterArt(days[0].group, first),
     h('div', { class: 'lib-text' },
       h('a', { class: 'routine-head', href: first, 'aria-label': `${days[0].group}. Open ${days[0].name}` }, h('strong', {}, days[0].group)),
       status ? h('span', { class: 'lib-meta' }, status) : null,
@@ -122,7 +124,17 @@ function routineCard(r, today) {
 }
 
 /** Drawn like the Browse cards: a wash of colour with the routine's first letter set large. */
-const letterArt = name => h('div', { class: 'lib-art', 'aria-hidden': 'true' }, h('span', { class: 'lib-mins' }, (name.trim()[0] ?? '·').toUpperCase()));
+// On a card tall enough, the first word is spelled out up the panel instead ("McGill"); see fitWords
+const letterArt = (name, href = null) => h(href ? 'a' : 'div', { class: 'lib-art', 'aria-hidden': 'true', ...(href ? { href, tabindex: -1 } : {}) },
+  h('span', { class: 'lib-mins' }, (name.trim()[0] ?? '·').toUpperCase()),
+  h('span', { class: 'lib-word' }, name.trim().split(/\s+/)[0] ?? ''));
+/** Spells out each card's first word where the panel has the height for it, with room to spare. */
+const fitWords = list => {
+  for (const art of list.querySelectorAll('.lib-art')) {
+    const word = art.querySelector('.lib-word');
+    art.classList.toggle('wordy', word.textContent.length > 1 && word.offsetHeight + 40 <= art.clientHeight);
+  }
+};
 const TONES = ['cool', 'warm', 'violet', 'green', 'calm'];
 export const kindTone = kind => ({ Strength: 'warm', Stretch: 'cool', Mixed: 'violet', Activity: 'green', Mind: 'calm' })[kind] ?? 'cool';
 /** A routine from Browse keeps its colour there; one of your own gets one by its name, the same each time. */
