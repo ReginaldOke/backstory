@@ -445,7 +445,7 @@ const CLOCK = '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" strok
  * Swipe a row left to delete it. The clock lives in the session, so it keeps running while you switch
  * variations or open the player.
  */
-function stopwatch(s, ctx, { targetAt, hint, onDrop }) {
+function stopwatch(s, ctx, { targetAt, hint, onDrop, onRemove = () => {} }) {
   s.clock ??= { start: null, held: 0 };
   const c = s.clock;
   const el = h('div', { class: 'stopwatch' });
@@ -499,7 +499,11 @@ function stopwatch(s, ctx, { targetAt, hint, onDrop }) {
       row.style.height = `${row.offsetHeight}px`;
       row.classList.add('removing');
       requestAnimationFrame(() => { row.style.height = '0px'; });
-      setTimeout(() => { s.timed = s.timed.filter(x => x !== t); saveRecordings(s); row.remove(); }, 240);
+      const at = s.timed.indexOf(t);
+      s.timed = s.timed.filter(x => x !== t);
+      saveRecordings(s);
+      setTimeout(() => { if (!s.timed.includes(t)) row.remove(); }, 240);
+      onRemove(() => { s.timed.splice(Math.min(at, s.timed.length), 0, t); saveRecordings(s); paint(); });
       vibrate(8);
     }
     let swallowUntil = 0;
@@ -670,7 +674,8 @@ const PLUS = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke
 const MINUS = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4.5 12h15"/></svg>';
 const withIcon = (el, svgText) => { el.innerHTML = svgText; return el; };
 const PLAY = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5.5v13l11-6.5-11-6.5Z"/></svg>';
-const INFO = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5.2"/><circle cx="12" cy="7.8" r=".9" fill="currentColor"/></svg>';
+const UNDO = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>';
+const INFO = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11.2v5"/><circle cx="12" cy="7.9" r="1.15" fill="currentColor" stroke="none"/></svg>';
 // Emoji offered when changing a routine's own; any other can be typed in the box after them
 const ROUTINE_EMOJI = ['🧘', '🤸', '🏋️', '💪', '🛡️', '🎯', '🦵', '🚶', '🏊', '☯️', '🪷', '🌬️', '🌿'];
 
@@ -741,6 +746,14 @@ export function RoutineView(ctx) {
 
   const list = h('div', { class: 'log-list' });
   const rowItem = new Map();
+  // Each thing deleted here can be brought back, the latest first; the undo button shows while there's any
+  const undos = [];
+  const undoBtn = h('button', {
+    type: 'button', class: 'icon-btn undo-btn', 'aria-label': 'Undo delete', title: 'Undo', hidden: true,
+    onclick: () => { undos.pop()?.(); undoBtn.hidden = !undos.length; vibrate(6); },
+  });
+  undoBtn.innerHTML = UNDO;
+  const deleted = restore => { undos.push(restore); undoBtn.hidden = false; };
   let openRow = null; // the row swiped open to show Delete
   const closeOpen = () => { if (openRow) { openRow.slide(0); openRow = null; } };
 
@@ -877,7 +890,11 @@ export function RoutineView(ctx) {
           // Drawn like the repeat and + beside it, so they sit at one size
           withIcon(h('button', {
             type: 'button', class: 'extra-add set-remove', 'aria-label': `Remove set ${j + 2} of ${it.name}`, title: 'Remove this set',
-            onclick: () => { it.rows.splice(j, 1); s.touched = true; vibrate(6); paintMove(); },
+            onclick: () => {
+              const [x2] = it.rows.splice(j, 1);
+              s.touched = true; vibrate(6); paintMove();
+              deleted(() => { it.rows.splice(Math.min(j, it.rows.length), 0, x2); s.touched = true; paint(); });
+            },
           }), MINUS),
           h('span', { class: 'extra-add ghost', 'aria-hidden': 'true' })),
         fields(x, j + 1)))));
@@ -930,7 +947,11 @@ export function RoutineView(ctx) {
       row.style.height = `${row.offsetHeight}px`;
       row.classList.add('removing');
       requestAnimationFrame(() => { row.style.height = '0px'; });
-      setTimeout(() => { s.items.splice(s.items.indexOf(it), 1); row.remove(); openRow = null; paintActions(); }, 240);
+      const at = s.items.indexOf(it);
+      s.items.splice(at, 1);
+      openRow = null;
+      setTimeout(() => { if (!s.items.includes(it)) row.remove(); paintActions(); }, 240);
+      deleted(() => { s.items.splice(Math.min(at, s.items.length), 0, it); s.touched = true; paint(); paintActions(); });
       vibrate(8);
     }
 
@@ -1244,7 +1265,7 @@ export function RoutineView(ctx) {
   const picker = emojiPicker(s);
   // A routine from the library links back to its page: what it's for and the research behind it
   const lib = r?.libraryId ? libraryRoutine(r.libraryId) : null;
-  const info = lib ? h('a', { class: 'icon-btn glass info-btn', href: `#/routines/browse/${lib.id}`, 'aria-label': `About ${lib.name}`, title: 'About this routine' }) : null;
+  const info = lib ? h('a', { class: 'info-btn', href: `#/routines/browse/${lib.id}`, 'aria-label': `About ${lib.name}`, title: 'About this routine' }) : null;
   if (info) info.innerHTML = INFO;
   // Progress: once there are two sessions, a chart button swaps the moves for how each has changed
   const past = r ? R.routines.history(r.id) : [];
@@ -1267,8 +1288,8 @@ export function RoutineView(ctx) {
     h('header', { class: 'top-bar' },
       iconButton('‹', 'Back', () => history.back()),
       date === localDate() ? h('span') : h('span', { class: 'eyebrow' }, dayLabel(date)),
-      h('div', { class: 'row tight' }, chartBtn, info, importBtn, play, done)),
-    h('div', { class: 'title-row' }, picker.btn, title),
+      h('div', { class: 'row tight' }, undoBtn, chartBtn, importBtn, play, done)),
+    h('div', { class: 'title-row' }, picker.btn, title, info),
     picker.row,
     variationTabs(),
     progress,
@@ -1279,7 +1300,7 @@ export function RoutineView(ctx) {
     body.append(
     list,
     add,
-    stopwatch(s, ctx, { targetAt: (x, y) => dropAt(x, y), hint: showDrop, onDrop: dropRecording }),
+    stopwatch(s, ctx, { targetAt: (x, y) => dropAt(x, y), hint: showDrop, onDrop: dropRecording, onRemove: deleted }),
     field,
     h('div', { class: 'field' }, h('span', { class: 'field-label' }, 'Reminders'), times),
     ...[r ? h('button', {

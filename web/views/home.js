@@ -324,6 +324,7 @@ function sampleTrendCard(today) {
 }
 
 const CAL_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';
+const EXPAND_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M10 20H4v-6M20 4l-6.5 6.5M4 20l6.5-6.5"/></svg>';
 const CHART_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17c3-6 5-8 8-4s5 1 10-7"/><path d="M3 21h18"/></svg>';
 
 /** Switches the Trends card between the line chart and the pain calendar. */
@@ -486,21 +487,17 @@ function trendCard(today) {
       onMark: m => openChangeSheet(marks, m?.date),
       onToggle: key => { toggleHidden(key); rerender(); },
       onAdd: () => openDataSheet(autoLines, [...auto].filter(Boolean)),
-      onTap: () => dive(),
     });
   const svg = chart.querySelector('svg');
-  // A tap on the chart (or spreading two fingers on it) opens it full screen. Until that's been done once,
-  // a glint runs across the chart when Home opens, so it reads as something to touch
-  function dive() { R.setSettings({ lensOpened: true }, { quiet: true }); openLens({ from: svg, home: { start, length } }); }
+  // The expand button (or spreading two fingers on the chart) opens it full screen; a tap on the chart picks a day
+  const dive = () => openLens({ from: svg, home: { start, length } });
   pinchOut(svg, dive);
-  svg.setAttribute('role', 'button');
-  svg.setAttribute('tabindex', '0');
-  svg.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); dive(); } });
-  svg.setAttribute('aria-label', `${svg.getAttribute('aria-label')} Open full screen.`);
-  if (!R.settings().lensOpened && ui.drawn === ui.range && !glinted) { glinted = true; chart.classList.add('glint'); }
+  const expand = h('button', { type: 'button', class: 'icon-btn glass view-toggle', 'aria-label': 'Open full screen', title: 'Full screen', onclick: dive });
+  expand.innerHTML = EXPAND_ICON;
   return h('section', { class: 'card glass trend-card' },
     h('div', { class: 'row between trend-head' }, h('h2', {}, 'Trends'),
       h('div', { class: 'row tight' },
+        expand,
         viewToggle(),
         rangeControl(ranges))),
     // The lines draw in when Home opens or the range changes, not on every quiet redraw
@@ -508,7 +505,6 @@ function trendCard(today) {
 }
 
 let homeDays = null;
-let glinted = false; // once per visit to the app
 
 /** Two fingers spreading apart on the chart opens it up. */
 function pinchOut(el, then) {

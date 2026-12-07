@@ -108,6 +108,8 @@ function render() {
   document.body.classList.toggle('in-flow', !!opts.flow);
   // Only Today gets the colourful glow; every other screen is plain and darker
   document.body.classList.toggle('on-home', view === HomeView);
+  // A routine's page is plain black, with no grain
+  document.body.classList.toggle('plain-black', view === RoutineView);
   window.scrollTo(0, 0);
   for (const a of tabs.querySelectorAll('a')) {
     const p = a.dataset.path;

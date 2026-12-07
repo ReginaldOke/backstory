@@ -1201,6 +1201,9 @@ a.routine-card:active { transform: scale(0.98); background: rgba(255, 255, 255, 
 
 /* ---------- One routine page: edit and log in one place ---------- */
 .routine-page .top-bar .eyebrow { flex: 1; text-align: center; }
+/* Room for undo beside the other buttons on a small phone */
+.routine-page .top-bar .row.tight { gap: 4px; }
+.icon-btn.undo-btn { background: none; border-color: transparent; box-shadow: none; color: var(--ink-2); animation: pop-in .25s var(--ease-out); }
 .routine-title { font-size: 30px; border-bottom-color: transparent; margin: 4px 0 8px; transition: border-color .2s; }
 .routine-title:hover { border-bottom-color: var(--line); }
 /* Play and Done match the back button: same glass, same height */
@@ -1457,6 +1460,9 @@ body:not(.on-home) .ambient::after {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 [data-theme="light"] body:not(.on-home) .ambient::after { opacity: 0.15; filter: invert(1); }
+body.plain-black .ambient::after, body.plain-black::after { display: none; }
+:root:not([data-theme="light"]) body.plain-black { background: #000; }
+:root:not([data-theme="light"]) body.plain-black .ambient { background: #000; }
 
 /* Tab bar icons: one line set, same size and stroke */
 #tabs a svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -2260,7 +2266,11 @@ button.prog-name { background: none; border: 0; padding: 0; color: inherit; font
 .emoji-opt.on { background: rgba(255, 255, 255, .14); }
 [data-theme="light"] .emoji-opt.on { background: rgba(0, 0, 0, .07); }
 .emoji-own { width: 52px; height: 40px; border-radius: 12px; border: 1px dashed var(--line); background: none; text-align: center; font-size: 20px; color: var(--ink); }
-.info-btn { color: var(--ink); }
+/* A quiet link to what the routine is for, at the end of its name's row, drawn like a move's repeat and + */
+.info-btn { flex: none; display: grid; place-items: center; width: 34px; height: 34px; margin-top: 2px; color: var(--ink-2); border-radius: 50%; }
+.info-btn svg, .icon-btn.undo-btn svg { width: 18px; height: 18px; stroke-width: 2; }
+.info-btn:active, .icon-btn.undo-btn:active { background: var(--well); }
+[data-theme="light"] .info-btn, [data-theme="light"] .icon-btn.undo-btn { color: rgba(0, 0, 0, 0.62); }
 
 /* ---------- Player: the second box beside the first, and a line on how for calm activities ---------- */
 .did-pair { display: flex; gap: 10px; justify-content: center; align-items: center; width: min(100%, 360px); }
@@ -2951,19 +2961,6 @@ body.lens-open { overflow: hidden; }
 [data-theme="light"] .lens-layer.pain .glow { opacity: calc(.14 * var(--m, 1)); }
 [data-theme="light"] .lens-svg .band { fill: rgba(40, 150, 110, 0.08); stroke: rgba(40, 150, 110, 0.3); }
 
-/* The way in: the Trends chart itself. It gives a little under the finger, and until it's been opened
-   once a soft glint passes behind the lines when Home opens */
-.trend-card .trend[role="button"] { cursor: pointer; transition: transform .25s var(--ease-out); -webkit-tap-highlight-color: transparent; }
-.trend-card .trend[role="button"]:focus-visible { outline: 2px solid var(--ink-3); outline-offset: 4px; border-radius: 8px; }
-.trend-card .trend.pressing { transform: scale(.982); transition-duration: .12s; }
-.trend-wrap.glint .trend {
-  background: linear-gradient(100deg, transparent 38%, rgba(255, 255, 255, 0.09) 50%, transparent 62%) no-repeat;
-  background-size: 260% 100%; animation: chart-glint 1.8s 1s cubic-bezier(.45,0,.25,1) both;
-}
-[data-theme="light"] .trend-wrap.glint .trend { background-image: linear-gradient(100deg, transparent 38%, rgba(255, 255, 255, 0.75) 50%, transparent 62%); }
-@keyframes chart-glint { from { background-position: 160% 0; } to { background-position: -60% 0; } }
-@media (prefers-reduced-motion: reduce) { .trend-wrap.glint .trend { animation: none; background: none; } }
-
 /* ---------- Editing a list of cards: how each is tracked, and switching one on or off ---------- */
 .sortable-item .card-measure {
   position: absolute; left: 14px; bottom: 14px; z-index: 2; display: inline-flex; align-items: center; gap: 4px;
@@ -3008,3 +3005,20 @@ body.lens-open { overflow: hidden; }
 .done-remind { width: 100%; max-width: 380px; display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 16px; border-radius: 22px; text-align: left; font-size: 15px; }
 .done-remind .btn.small { align-self: center; }
 .remind-time { border: 0; background: var(--well); color: var(--ink); font: inherit; font-size: 15px; border-radius: 12px; padding: 6px 8px; min-height: 36px; }
+
+/* ---------- Routine page on a small phone: bigger targets and a little more air ---------- */
+/* The repeat, + and − beside a move: the same icons, with a fingertip's room to hit them */
+.routine-page .extra-add { width: 34px; height: 34px; }
+.routine-page .extra-add svg { width: 17px; height: 17px; }
+.routine-page .log-tools { gap: 2px; }
+.routine-page .log-inner { gap: 8px; }
+.routine-page .log-sets { gap: 8px; }
+.routine-page input.set-label { font-size: 15px; }
+.routine-page .measure-swap { width: 34px; height: 34px; }
+/* Reminders: the time and ✕ on one line, the days spread across the next as proper buttons */
+.routine-page .reminder-list { gap: 14px; }
+.routine-page .reminder-row { flex-wrap: wrap; row-gap: 10px; }
+.routine-page .reminder-time { min-height: 40px; width: 128px; font-size: 15px; border-radius: 20px; }
+.routine-page .reminder-row .x { width: 36px; height: 36px; margin-left: auto; font-size: 15px; }
+.routine-page .reminder-days { order: 3; flex: 1 0 100%; justify-content: space-between; gap: 6px; }
+.routine-page .reminder-days button { flex: 0 0 auto; width: 38px; max-width: none; font-size: 13px; }
