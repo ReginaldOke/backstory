@@ -323,7 +323,7 @@ export function CheckinView(ctx) {
 
   function notesStep() {
     const ta = h('textarea', {
-      class: 'notes glass', rows: 5, placeholder: 'Carried boxes all afternoon. Glad my back is feeling stronger.',
+      class: 'notes glass', rows: 5, placeholder: 'Carried boxes all afternoon. Thankful my back is feeling stronger.',
       'aria-label': 'Notes about today', oninput: e => { draft.notes = e.target.value; },
     }, draft.notes);
     let stop = null;
