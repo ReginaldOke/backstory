@@ -235,7 +235,8 @@ function linkWords(c, painAt) {
   // "More pain with long sitting", "Less pain with better sleep": scores and counts read as more or better
   const what = c.more ?? MORE[c.id] ?? name, after = ['', 'the day after ', 'two days after '][c.lag];
   const title = `${c.r > 0 ? 'More' : 'Less'} pain ${after || 'with '}${what}`;
-  if (hi.length < 2 || lo.length < 2) return { title, body: `They move together ${strength(c.r)}.` };
+  // Too few days either side to put numbers on it: the title says it all
+  if (hi.length < 2 || lo.length < 2) return { title, body: null };
   const [a, b] = [round1(mean(hi)), round1(mean(lo))];
   const more = c.score || c.id.startsWith('derived');
   const body = !c.lag

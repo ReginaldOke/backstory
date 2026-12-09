@@ -323,7 +323,8 @@ public class MotionHistoryPlugin: CAPPlugin, CAPBridgedPlugin {
             guard let self = self else { return }
             var periods: [[String: Any]] = []
             let list = rows ?? []
-            for (i, row) in list.enumerated() where row.confidence != .low {
+            // A train often shows as a vehicle with low confidence, so any vehicle counts; walks need more
+            for (i, row) in list.enumerated() where row.confidence != .low || row.automotive {
                 let type = row.running ? "running" : row.walking ? "walking" : row.cycling ? "cycling" : row.automotive ? "automotive" : nil
                 guard let name = type else { continue }
                 let end = i + 1 < list.count ? list[i + 1].startDate : now
@@ -369,10 +370,13 @@ enum NudgeKeeper {
         }
     }
 
-    /// Asks iOS for the next background check; it decides when, often within the hour.
+    /// Asks iOS for the next background check; it decides when, often within the hour. Aimed at a quarter
+    /// of an hour before the nudge, so what you're doing then is what counts.
     static func schedule() {
         let request = BGAppRefreshTaskRequest(identifier: taskId)
-        request.earliestBeginDate = Date(timeIntervalSinceNow: 10 * 60)
+        let due = (load()?["moveAt"] as? String).flatMap { ISO8601DateFormatter.withFraction.date(from: $0) ?? ISO8601DateFormatter().date(from: $0) }
+        let aim = due.map { $0.addingTimeInterval(-15 * 60) } ?? .distantPast
+        request.earliestBeginDate = max(Date(timeIntervalSinceNow: 5 * 60), min(aim, Date(timeIntervalSinceNow: 60 * 60)))
         try? BGTaskScheduler.shared.submit(request)
     }
 
@@ -384,8 +388,11 @@ enum NudgeKeeper {
         let now = Date()
         guard due > now else { return done() }
         let since = due.addingTimeInterval(-interval * 60)
-        lastMoved(since: since, now: now, rules: rules) { movedAt in
-            guard let movedAt, let next = nextActive(movedAt.addingTimeInterval(interval * 60), rules: rules), next > due else { return done() }
+        lastMoved(since: since, now: now, rules: rules) { movedAt, travelling in
+            // Moved: the interval starts again from then. On a bus or train with the nudge close: a little later
+            let later = movedAt.flatMap { nextActive($0.addingTimeInterval(interval * 60), rules: rules) }
+                ?? (travelling && due.timeIntervalSince(now) < 30 * 60 ? nextActive(due.addingTimeInterval(15 * 60), rules: rules) : nil)
+            guard let next = later, next > due else { return done() }
             let center = UNUserNotificationCenter.current()
             center.getPendingNotificationRequests { requests in
                 guard let old = requests.first(where: { $0.identifier == moveId }) else { return done() }
@@ -401,8 +408,9 @@ enum NudgeKeeper {
         }
     }
 
-    /// When real movement last ended since `since`: a walk, run or ride long enough, or enough steps lately.
-    private static func lastMoved(since: Date, now: Date, rules: [String: Any], done: @escaping (Date?) -> Void) {
+    /// When real movement last ended since `since` (a walk, run or ride long enough, or enough steps lately),
+    /// and whether you're in a vehicle right now (any confidence: trains often read low).
+    private static func lastMoved(since: Date, now: Date, rules: [String: Any], done: @escaping (Date?, Bool) -> Void) {
         let minWalk = (rules["minWalkMin"] as? Double ?? 2) * 60, minSteps = rules["minSteps"] as? Int ?? 150
         activity.queryActivityStarting(from: since, to: now, to: .main) { rows, _ in
             let list = rows ?? []
@@ -411,10 +419,11 @@ enum NudgeKeeper {
                 let end = i + 1 < list.count ? list[i + 1].startDate : now
                 if end.timeIntervalSince(row.startDate) >= minWalk { last = max(last ?? end, end) }
             }
-            guard CMPedometer.isStepCountingAvailable() else { return done(last) }
+            let travelling = list.last?.automotive == true
+            guard CMPedometer.isStepCountingAvailable() else { return done(last, travelling) }
             pedometer.queryPedometerData(from: max(since, now.addingTimeInterval(-10 * 60)), to: now) { data, _ in
                 let steps = data?.numberOfSteps.intValue ?? 0
-                DispatchQueue.main.async { done(steps >= minSteps ? now : last) }
+                DispatchQueue.main.async { done(steps >= minSteps ? now : last, travelling) }
             }
         }
     }

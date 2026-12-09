@@ -2,7 +2,7 @@
 // fire with the app closed, with action buttons) and Apple Health. In a browser all of this is a no-op.
 import * as R from './repos.js';
 import { localDate, addDays } from './dates.js';
-import { parseHM } from './reminders-core.js';
+import { parseHM, learnTravel } from './reminders-core.js';
 import { parseReminder, reminderOn } from './labels.js';
 import { careNotice } from './care.js';
 import { newPatterns } from './pattern-list.js';
@@ -75,7 +75,17 @@ export async function readMotionNow() {
   const record = await Motion.query({ from: new Date(Math.max(last, dayAgo)).toISOString(), stepsMinutes: 10 }).catch(() => null);
   if (!record) return;
   R.setSettings({ motionAsked: true, motionOk: record.available && record.permission === 'authorized' }, { quiet: true });
-  if (record.available && record.permission === 'authorized') onMotion?.(record);
+  if (record.available && record.permission === 'authorized') { onMotion?.(record); learnTravelNow(); }
+}
+
+/** Once a day: the week's motion record, for when you usually travel, so nudges keep out of those times. */
+async function learnTravelNow() {
+  const today = localDate();
+  if (R.settings().travelLearnedOn === today) return;
+  const week = await Motion.query({ from: new Date(Date.now() - 7 * 86_400_000).toISOString(), stepsMinutes: 0 }).catch(() => null);
+  if (!week?.available) return;
+  R.setSettings({ travel: learnTravel(week.periods ?? []), travelLearnedOn: today }, { quiet: true });
+  syncNotifications();
 }
 
 /** Asks iPhone to allow notifications, if it hasn't been asked already. True if they're allowed. */

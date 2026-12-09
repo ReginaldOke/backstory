@@ -10,7 +10,7 @@ export const BUILT_IN = [
   { id: 'move', title: 'Exercise', sub: 'Tap what you did. Swipe for how hard or how long.', name: 'Exercise' },
   { id: 'stressors', title: 'Stressors', sub: 'Anything that might have strained your back. Swipe right to add time.', name: 'Stressors' },
   { id: 'helpers', title: 'Helpers', sub: 'Anything you did for your back.', name: 'Helpers' },
-  { id: 'notes', title: 'Anything else?', sub: 'Optional.', name: 'Notes' },
+  { id: 'notes', title: 'Anything else?', name: 'Notes' },
 ];
 
 const MAX_NAME = 40;

@@ -53,13 +53,16 @@ export function liveNow() {
 const short = d => parseDate(d).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 const lower = n => (/^[A-Z][a-z]/.test(n) ? n[0].toLowerCase() + n.slice(1) : n);
 
-/** The day in the last five weeks that shows a line's link with pain best: both high, or (for a helper) it high and pain low. */
-function showcase(story, l) {
+/**
+ * The day in the last five weeks that shows a line's link with pain best: both high, or (for a helper) it
+ * high and pain low. taken: days already showing another link (by the day of the pain), passed over.
+ */
+function showcase(story, l, taken = new Set()) {
   const n = story.days.length;
   let best = null;
   for (let k = Math.max(0, n - 35); k < n - l.lag; k++) {
     const u = l.values[k], p = story.days[k + l.lag]?.pain;
-    if (u == null || p == null) continue;
+    if (u == null || p == null || taken.has(k + l.lag)) continue;
     const score = l.bad ? u * p : u * (10 - p);
     if (!best || score > best.score) best = { k, score };
   }
@@ -117,9 +120,12 @@ function stopsFor(story) {
   const moments = [...story.stops.map(st => ({ ...st, frame: st.span ? 'span' : 'stop', action: actionFor(st, story) })), ...changeStops]
     .sort((a, b) => a.i - b.i).slice(-10).concat(nowStop); // the ten latest, then now
 
+  // One link to a day: the surest picks its day first (lines come surest first), the rest take others
+  const taken = new Set();
   const links = story.lines.flatMap(l => {
-    const k = showcase(story, l);
+    const k = showcase(story, l, taken);
     if (k == null) return [];
+    taken.add(k + l.lag);
     return [{
       id: `link.${l.id}`, kind: 'link', tone: l.bad ? 'bad' : 'good', lineId: l.id, frame: 'link', i: k,
       kicker: `${['Same day', 'A day later', 'Two days later'][l.lag]} · ${l.sure}`, title: l.title, body: l.body,

@@ -64,11 +64,61 @@ export function readMotion({ periods = [], steps = 0 }, cfg, now = new Date()) {
   };
 }
 
-/** When the next reminder should fire, counting from `from` (usually the end of the last movement). */
-export function nextReminderTime(from, cfg, pausedUntil = null) {
+const dayKind = d => (d.getDay() % 6 === 0 ? 'weekend' : 'weekday');
+
+/**
+ * When you usually travel, learned from a week of iPhone's motion record: the times of day a drive, bus
+ * or train ride came up on at least two days of the same kind (weekdays, or the weekend). Each ride is
+ * padded by 10 minutes either side, for the walk to the stop and a train that runs late.
+ * Returns { weekday, weekend }: lists of [start, end] in minutes of the day.
+ */
+export function learnTravel(periods, now = new Date()) {
+  const PAD = 10, days = { weekday: new Map(), weekend: new Map() };
+  for (const p of periods) {
+    const a = new Date(p.start), b = new Date(p.end);
+    if (p.type !== 'automotive' || b - a < 5 * 60_000 || now - a > 8 * 86_400_000) continue;
+    for (let d = new Date(a.getFullYear(), a.getMonth(), a.getDate()); d < b; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
+      const map = days[dayKind(d)], key = d.toDateString();
+      if (!map.has(key)) map.set(key, new Uint8Array(1440));
+      map.get(key).fill(1, Math.max(0, Math.floor((a - d) / 60_000) - PAD), Math.min(1440, Math.ceil((b - d) / 60_000) + PAD));
+    }
+  }
+  const out = {};
+  for (const [kind, map] of Object.entries(days)) {
+    const count = new Uint8Array(1440);
+    for (const mins of map.values()) mins.forEach((v, i) => { count[i] += v; });
+    const slots = [];
+    let start = -1;
+    for (let i = 0; i <= 1440; i++) {
+      const on = i < 1440 && count[i] >= 2;
+      if (on && start < 0) start = i;
+      // A whole day on the move is a trip, not a commute to plan around
+      if (!on && start >= 0) { if (i - start <= 180) slots.push([start, i]); start = -1; }
+    }
+    out[kind] = slots;
+  }
+  return out;
+}
+
+/** A time that falls in one of your usual journeys moves to five minutes after it ends. */
+export function clearOfTravel(at, travel) {
+  const m = at.getHours() * 60 + at.getMinutes();
+  const slot = travel?.[dayKind(at)]?.find(([a, b]) => m >= a && m < b);
+  if (!slot) return at;
+  const t = new Date(at);
+  t.setHours(0, slot[1] + 5, 0, 0);
+  return t;
+}
+
+/**
+ * When the next reminder should fire, counting from `from` (usually the end of the last movement),
+ * kept out of the times you usually travel (travel, from learnTravel).
+ */
+export function nextReminderTime(from, cfg, pausedUntil = null, travel = null) {
   let t = new Date(from.getTime() + cfg.intervalMin * 60_000);
   if (pausedUntil && t < new Date(pausedUntil)) t = new Date(pausedUntil);
-  return nextActiveTime(t, cfg.activeHours);
+  const at = nextActiveTime(t, cfg.activeHours);
+  return at && nextActiveTime(clearOfTravel(at, travel), cfg.activeHours);
 }
 
 /**
@@ -76,13 +126,13 @@ export function nextReminderTime(from, cfg, pausedUntil = null) {
  * samples: motion since the last wake, as { type, end, minutes, steps }.
  * Returns { action: 'reschedule' | 'pushBack' | 'keep', at?, movementEndedAt? }.
  */
-export function evaluateWake({ now, samples, cfg, pausedUntil = null, pendingAt = null, drivingNow = false }) {
+export function evaluateWake({ now, samples, cfg, pausedUntil = null, pendingAt = null, drivingNow = false, travel = null }) {
   const moves = samples.filter(s => isRealMovement(s, cfg));
   if (moves.length) {
     const end = new Date(Math.max(...moves.map(s => +new Date(s.end))));
-    return { action: 'reschedule', at: nextReminderTime(end, cfg, pausedUntil), movementEndedAt: end };
+    return { action: 'reschedule', at: nextReminderTime(end, cfg, pausedUntil, travel), movementEndedAt: end };
   }
-  // Don't fire mid-drive: push back and check again shortly
+  // Don't fire mid-journey (a drive, a bus, a train): push back and check again shortly
   if (pendingAt && pendingAt <= now && drivingNow) {
     return { action: 'pushBack', at: nextActiveTime(new Date(+now + cfg.snoozeMin * 60_000), cfg.activeHours) };
   }

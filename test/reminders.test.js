@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nextActiveTime, isRealMovement, nextReminderTime, evaluateWake, stillMinutes } from '../web/lib/reminders-core.js';
+import { nextActiveTime, isRealMovement, nextReminderTime, evaluateWake, stillMinutes, learnTravel, clearOfTravel } from '../web/lib/reminders-core.js';
 
 const allDays = (start = '08:00', end = '22:00') => Array.from({ length: 7 }, () => ({ on: true, start, end }));
 const cfg = { intervalMin: 45, minWalkMin: 2, minSteps: 150, snoozeMin: 10, activeHours: allDays() };
@@ -63,4 +63,28 @@ test('still time starts at the start of the day, so the night is not counted', (
   assert.equal(stillMinutes(null, at(8, 45), cfg.activeHours), 45);
   const off = allDays().map(d => ({ ...d, on: false }));
   assert.equal(stillMinutes(null, at(8, 45), off), null);
+});
+
+// A train each weekday morning, 8:10 to 8:40, on 26, 27 and 28 Oct (Monday to Wednesday)
+const train = d => ({ type: 'automotive', start: at(8, 10, d).toISOString(), end: at(8, 40, d).toISOString() });
+
+test('a journey seen on two or more weekdays is learned, padded either side', () => {
+  const travel = learnTravel([train(26), train(27)], at(12, 0, 28));
+  assert.deepEqual(travel.weekday, [[8 * 60, 8 * 60 + 50]]);
+  assert.deepEqual(travel.weekend, []);
+});
+
+test('a journey seen once, or a short hop, is not learned', () => {
+  assert.deepEqual(learnTravel([train(26)], at(12, 0, 28)).weekday, []);
+  const hop = d => ({ type: 'automotive', start: at(8, 10, d).toISOString(), end: at(8, 13, d).toISOString() });
+  assert.deepEqual(learnTravel([hop(26), hop(27)], at(12, 0, 28)).weekday, []);
+});
+
+test('a nudge that lands on the usual train moves to just after it', () => {
+  const travel = learnTravel([train(26), train(27)], at(12, 0, 28));
+  assert.deepEqual(clearOfTravel(at(8, 20, 29), travel), at(8, 55, 29));
+  assert.deepEqual(clearOfTravel(at(10, 0, 29), travel), at(10, 0, 29));
+  // The weekend has its own times
+  assert.deepEqual(clearOfTravel(at(8, 20, 31), travel), at(8, 20, 31));
+  assert.deepEqual(nextReminderTime(at(7, 30, 29), { ...cfg, activeHours: allDays('07:00') }, null, travel), at(8, 55, 29));
 });

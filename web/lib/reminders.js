@@ -39,7 +39,7 @@ function runWake() {
 
   let pending = R.reminders.pending();
   const d = core.evaluateWake({
-    now, samples, cfg, pausedUntil: s.pausedUntil,
+    now, samples, cfg, pausedUntil: s.pausedUntil, travel: s.travel,
     pendingAt: pending ? new Date(pending.scheduledFor) : null, drivingNow: motion.isDriving(),
   });
   if (d.movementEndedAt) {
@@ -50,14 +50,17 @@ function runWake() {
   else if (d.action === 'pushBack') R.reminders.update(pending.id, { scheduledFor: d.at.toISOString() });
 
   pending = R.reminders.pending();
-  if (!pending) return schedule(core.nextReminderTime(now, cfg, s.pausedUntil));
+  if (!pending) return schedule(core.nextReminderTime(now, cfg, s.pausedUntil, s.travel));
   const due = new Date(pending.scheduledFor);
+  // Learned since it was set: one that lands in a usual journey moves to just after it
+  const clear = due > now && core.nextActiveTime(core.clearOfTravel(due, s.travel), cfg.activeHours);
+  if (clear && +clear !== +due) return schedule(clear);
   // Never left waiting for a later day while today still has nudge hours to come
-  const soonest = core.nextReminderTime(now, cfg, s.pausedUntil);
+  const soonest = core.nextReminderTime(now, cfg, s.pausedUntil, s.travel);
   if (soonest && localDate(due) > localDate(soonest)) return schedule(soonest);
   if (due > now) return;
   // Due long ago (the page was closed): don't fire a stale reminder, start the interval again
-  if (now - due > cfg.intervalMin * 60_000) return schedule(core.nextReminderTime(now, cfg, s.pausedUntil));
+  if (now - due > cfg.intervalMin * 60_000) return schedule(core.nextReminderTime(now, cfg, s.pausedUntil, s.travel));
   fire(pending, now);
 }
 
@@ -68,7 +71,7 @@ function fire(ev, now) {
   R.reminders.update(ev.id, { firedAt: now.toISOString(), stationaryMinutesBefore: still });
   showMovementBanner(R.reminders.awaiting()[0]);
   // Dead man's switch: there is always exactly one reminder ahead
-  schedule(core.nextReminderTime(now, s.reminder, s.pausedUntil));
+  schedule(core.nextReminderTime(now, s.reminder, s.pausedUntil, s.travel));
 }
 
 function showMovementBanner(ev) {
@@ -126,7 +129,7 @@ export function resume() {
 export function reschedule(from = new Date()) {
   const s = R.settings();
   if (!s.reminder.enabled) return cancelPending();
-  schedule(core.nextReminderTime(from, s.reminder, s.pausedUntil));
+  schedule(core.nextReminderTime(from, s.reminder, s.pausedUntil, s.travel));
 }
 
 function schedule(at) {
