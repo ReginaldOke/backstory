@@ -138,7 +138,9 @@
     .scene { position: relative; z-index: 2; min-height: 100vh; min-height: 100svh; display: flex; align-items: center; max-width: 1180px; margin: 0 auto; padding: 0 40px; }
     .scene .copy { width: 46%; }
     .scene.right { justify-content: flex-end; }
-    .scene h2 { font-size: clamp(36px, 4.6vw, 60px); font-weight: 300; letter-spacing: -0.025em; line-height: 1.04; margin: 0 0 22px; }
+    /* Headings in the same serif as the name and the chart's headline */
+    .scene h2, .private h2 { font: 400 clamp(40px, 5vw, 66px)/1.08 'Italiana', serif; -webkit-text-stroke: .5px currentColor; letter-spacing: 0; }
+    .scene h2 { margin: 0 0 22px; }
     .scene p { color: var(--ink-2); font-size: 19px; font-weight: 300; margin: 0 0 14px; max-width: 40ch; }
     .scene .cta { margin-top: 30px; }
     .num { font-size: 13px; font-weight: 500; letter-spacing: .24em; text-transform: uppercase; color: var(--ink-3); display: block; margin-bottom: 18px; }
@@ -200,7 +202,7 @@
 
     /* A full screen of its own, so when it comes to rest none of the chart above shows */
     .private { position: relative; text-align: center; padding: 14vh 20px 12vh; min-height: 72vh; min-height: 72svh; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; align-items: center; }
-    .private h2 { font-size: clamp(36px, 4.6vw, 60px); font-weight: 300; letter-spacing: -0.025em; line-height: 1.05; margin: 0 0 18px; }
+    .private h2 { margin: 0 0 18px; }
     .private p { color: var(--ink-2); margin: 0 auto 34px; max-width: 46ch; font-size: 19px; font-weight: 300; }
     .private .note { font-size: 14px; color: var(--ink-3); margin: 44px auto 0; }
     footer { max-width: 1180px; margin: 0 auto; border-top: 1px solid var(--edge); padding: 28px 40px 48px; font-size: 14px; }
@@ -222,7 +224,7 @@
         background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--bg) 88%, transparent) 56px, color-mix(in srgb, var(--bg) 94%, transparent) 70%, transparent);
       }
       .scene h2, .scene p { text-shadow: 0 0 10px var(--bg); }
-      .scene h2 { font-size: 30px; margin-bottom: 12px; }
+      .scene h2 { font-size: 34px; margin-bottom: 12px; }
       .scene p { font-size: 17px; }
       .scene .copy.long p:nth-of-type(n+2) { display: none; }
       .legend { gap: 0 16px; padding: 0 12px; }
