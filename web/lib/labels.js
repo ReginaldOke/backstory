@@ -29,7 +29,7 @@ export function fmtAmount(factor, value) {
   }
 }
 
-/** Changes the last number in some text by `by`, never below 0: "3 × 10" → "3 × 11", "× 6 each side" → "× 7 each side". */
+/** Changes the last number in some text by `by`, never below 0: "3 × 10" → "3 × 11", "× 6 a side" → "× 7 a side". */
 export function bumpLastNumber(text, by) {
   const m = [...text.matchAll(/\d+(?:\.\d+)?/g)].at(-1);
   if (!m) return String(Math.max(0, by));

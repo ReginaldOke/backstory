@@ -5,7 +5,7 @@
 // Every move has a figure or a calm guide (checked in test/routine-library.test.js).
 //
 // Doses read the same way everywhere: "3 × 10" is three sets of ten, "8 reps" is one set, times are
-// "30 s" or "2 min", and "each side" follows. A hold during each rep goes in its own box (`extra`).
+// "30 s" or "2 min", and "a side" follows. A hold during each rep goes in its own box (`extra`).
 
 const pm = id => `https://pubmed.ncbi.nlm.nih.gov/${id}/`;
 // Reminder days: 0 is Sunday
@@ -29,8 +29,8 @@ export const ROUTINE_LIBRARY = [
       { name: 'Sphinx', dose: '1 min' },
       { name: 'Downward dog', dose: '30 s' },
       { name: 'Bridge', dose: '8 reps' },
-      { name: 'Knee to chest', dose: '30 s each side' },
-      { name: 'Supine twist', dose: '30 s each side' },
+      { name: 'Knee to chest', dose: '30 s a side' },
+      { name: 'Supine twist', dose: '30 s a side' },
     ],
   },
   {
@@ -43,10 +43,10 @@ export const ROUTINE_LIBRARY = [
     ],
     items: [
       { name: 'Abdominal drawing-in', dose: '10 reps', extra: '10 s hold' },
-      { name: 'Dead bug', dose: '10 reps each side' },
-      { name: 'Bird dog', dose: '10 reps each side' },
+      { name: 'Dead bug', dose: '10 reps a side' },
+      { name: 'Bird dog', dose: '10 reps a side' },
       { name: 'Glute bridge', dose: '3 × 12' },
-      { name: 'Side plank on knees', dose: '3 × 20 s each side' },
+      { name: 'Side plank on knees', dose: '3 × 20 s a side' },
     ],
   },
   {
@@ -64,7 +64,7 @@ export const ROUTINE_LIBRARY = [
       { name: 'Deadlift', dose: '3 × 5' },
       { name: 'Bent-over row', dose: '3 × 10' },
       { name: 'Farmer carry', dose: '3 × 30 m' },
-      { name: 'Pallof press', dose: '3 × 10 each side' },
+      { name: 'Pallof press', dose: '3 × 10 a side' },
     ],
   },
   {
@@ -123,10 +123,10 @@ export const ROUTINE_LIBRARY = [
     items: [
       { name: 'Pelvic curl', dose: '10 reps' },
       { name: 'Hundred', dose: '5 × 10 breaths' },
-      { name: 'Single leg stretch', dose: '10 reps each side' },
+      { name: 'Single leg stretch', dose: '10 reps a side' },
       { name: 'Pilates swimming', dose: '3 × 20 s' },
       { name: 'Spine stretch forward', dose: '8 reps' },
-      { name: 'Side-lying leg lift', dose: '10 reps each side' },
+      { name: 'Side-lying leg lift', dose: '10 reps a side' },
       { name: 'Cat-cow', dose: '8 reps' },
     ],
   },
@@ -172,8 +172,8 @@ export const ROUTINE_LIBRARY = [
     ],
     items: [
       { name: 'Curl-up', dose: '3 × 4', extra: '10 s hold' },
-      { name: 'Side plank', dose: '3 × 4 each side', extra: '10 s hold' },
-      { name: 'Bird dog', dose: '3 × 4 each side', extra: '10 s hold' },
+      { name: 'Side plank', dose: '3 × 4 a side', extra: '10 s hold' },
+      { name: 'Bird dog', dose: '3 × 4 a side', extra: '10 s hold' },
     ],
   },
   {
@@ -185,11 +185,11 @@ export const ROUTINE_LIBRARY = [
       { name: 'Sherman, Archives of Internal Medicine, 2011', size: '228 adults', url: pm(22025101) },
     ],
     items: [
-      { name: 'Hip flexor stretch', dose: '30 s each side' },
-      { name: 'Hamstring stretch', dose: '30 s each side' },
-      { name: 'Figure-4 stretch', dose: '30 s each side' },
-      { name: 'Pigeon', dose: '30 s each side' },
-      { name: 'Open book', dose: '8 reps each side' },
+      { name: 'Hip flexor stretch', dose: '30 s a side' },
+      { name: 'Hamstring stretch', dose: '30 s a side' },
+      { name: 'Figure-4 stretch', dose: '30 s a side' },
+      { name: 'Pigeon', dose: '30 s a side' },
+      { name: 'Open book', dose: '8 reps a side' },
       { name: "Child's pose", dose: '1 min' },
     ],
   },
@@ -219,11 +219,11 @@ export const ROUTINE_LIBRARY = [
     ],
     items: [
       { name: 'Glute bridge', dose: '3 × 12' },
-      { name: 'Single-leg bridge', dose: '3 × 8 each side' },
-      { name: 'Clamshell', dose: '3 × 15 each side' },
-      { name: 'Side-lying hip abduction', dose: '3 × 12 each side' },
-      { name: 'Donkey kick', dose: '3 × 12 each side' },
-      { name: 'Fire hydrant', dose: '3 × 10 each side' },
+      { name: 'Single-leg bridge', dose: '3 × 8 a side' },
+      { name: 'Clamshell', dose: '3 × 15 a side' },
+      { name: 'Side-lying hip abduction', dose: '3 × 12 a side' },
+      { name: 'Donkey kick', dose: '3 × 12 a side' },
+      { name: 'Fire hydrant', dose: '3 × 10 a side' },
     ],
   },
 ];
@@ -242,23 +242,23 @@ export const fromLibrary = r => ({
 // Doses as they read before, for routines added from the library then: brought up to date once (repos.js)
 export const OLD_DOSES = {
   'Curl-up|6-4-2 × 10 s holds': { dose: '3 × 4', extra: '10 s hold' },
-  'Side plank|6-4-2 × 10 s each side': { dose: '3 × 4 each side', extra: '10 s hold' },
-  'Bird dog|6-4-2 × 10 s each side': { dose: '3 × 4 each side', extra: '10 s hold' },
+  'Side plank|6-4-2 × 10 s a side': { dose: '3 × 4 a side', extra: '10 s hold' },
+  'Bird dog|6-4-2 × 10 s a side': { dose: '3 × 4 a side', extra: '10 s hold' },
   'Cat-cow|× 8': { dose: '8 reps' },
   'Bridge|× 8': { dose: '8 reps' },
   'Prone press-up|× 10': { dose: '10 reps' },
   'Standing back extension|× 10': { dose: '10 reps' },
   'Standing back extension|× 5': { dose: '5 reps' },
   'Abdominal drawing-in|10 × 10 s': { dose: '10 reps', extra: '10 s hold' },
-  'Dead bug|× 10 each side': { dose: '10 reps each side' },
-  'Bird dog|× 10 each side': { dose: '10 reps each side' },
+  'Dead bug|× 10 a side': { dose: '10 reps a side' },
+  'Bird dog|× 10 a side': { dose: '10 reps a side' },
   'Pelvic curl|× 10': { dose: '10 reps' },
-  'Single leg stretch|× 10 each side': { dose: '10 reps each side' },
+  'Single leg stretch|× 10 a side': { dose: '10 reps a side' },
   'Spine stretch forward|× 8': { dose: '8 reps' },
-  'Side-lying leg lift|× 10 each side': { dose: '10 reps each side' },
-  'Open book|× 8 each side': { dose: '8 reps each side' },
+  'Side-lying leg lift|× 10 a side': { dose: '10 reps a side' },
+  'Open book|× 8 a side': { dose: '8 reps a side' },
   'Pelvic tilt|× 10': { dose: '10 reps' },
-  'Single knee to chest|× 10 each side': { dose: '10 reps each side' },
+  'Single knee to chest|× 10 a side': { dose: '10 reps a side' },
   'Double knee to chest|× 10': { dose: '10 reps' },
   'Partial curl-up|× 10': { dose: '10 reps' },
 };

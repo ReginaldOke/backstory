@@ -50,7 +50,7 @@ export const SEED_ROUTINE = {
   items: [
     { name: 'Cat-cow', dose: '× 6' },
     { name: 'Cobra and downward dog', dose: '× 4' },
-    { name: 'Bird dog', dose: '× 4 each side' },
-    { name: 'Hamstring stretch', dose: '30 s each side' },
+    { name: 'Bird dog', dose: '× 4 a side' },
+    { name: 'Hamstring stretch', dose: '30 s a side' },
   ],
 };

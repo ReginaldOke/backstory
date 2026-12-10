@@ -179,7 +179,7 @@ export function explainCombo(a, b, data, today = localDate()) {
 
 // ---------- What to offer ----------
 
-const mid = n => (/^[A-Z][a-z]/.test(n) ? n[0].toLowerCase() + n.slice(1) : n);
+const mid = n => (/^[A-Z][a-z]*(?![A-Za-z]*[A-Z])\b/.test(n) ? n[0].toLowerCase() + n.slice(1) : n);
 const more = f => (f.phrase ?? (f.measureType === 'yesno' || f.measureType === 'score' ? mid(f.name) : `more ${mid(f.name)}`));
 export const subjectPhrase = more;
 export const LATER = { 1: 'the day after', 2: 'two days after' };

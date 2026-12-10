@@ -10,7 +10,7 @@ import { meaningfulChanges } from './routine-changes.js';
 
 /** "30%": a change as a share of the pain before it. */
 export const pct = (delta, before) => `${Math.round((Math.abs(delta) / Math.max(before, 0.1)) * 100)}%`;
-const lower = n => (/^[A-Z][a-z]/.test(n) ? n[0].toLowerCase() + n.slice(1) : n);
+const lower = n => (/^[A-Z][a-z]*(?![A-Za-z]*[A-Z])\b/.test(n) ? n[0].toLowerCase() + n.slice(1) : n);
 const cap = s => s[0].toUpperCase() + s.slice(1);
 export const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 

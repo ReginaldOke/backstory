@@ -17,8 +17,8 @@ test('thirteen routines, each complete, with unique ids and emoji', () => {
   }
 });
 
-test('doses read one way: sets × reps, reps, or a time, then each side; holds in their own box', () => {
-  const DOSE = /^(\d+ × )?\d+( reps| s| min| m| breaths)?( each side)?$/;
+test('doses read one way: sets × reps, reps, or a time, then a side; holds in their own box', () => {
+  const DOSE = /^(\d+ × )?\d+( reps| s| min| m| breaths)?( a side)?$/;
   for (const r of ROUTINE_LIBRARY) {
     for (const it of r.items) {
       assert.match(it.dose, DOSE, `${r.id}: ${it.name} "${it.dose}"`);

@@ -17,7 +17,7 @@ const LINK_P = 0.1; // and anything more likely than this to be chance is left o
 
 const mean = xs => xs.reduce((a, b) => a + b, 0) / xs.length;
 const round1 = v => Math.round(v * 10) / 10;
-const lower = n => (/^[A-Z][a-z]/.test(n) ? n[0].toLowerCase() + n.slice(1) : n);
+const lower = n => (/^[A-Z][a-z]*(?![A-Za-z]*[A-Z])\b/.test(n) ? n[0].toLowerCase() + n.slice(1) : n);
 
 /** How strongly, in words, from a correlation. */
 export const strength = r => (Math.abs(r) >= 0.6 ? 'closely' : Math.abs(r) >= 0.4 ? 'clearly' : 'loosely');

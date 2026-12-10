@@ -69,7 +69,7 @@ export function tidyName(raw) {
 
 /**
  * Reads the numbers in a line: { dose, extra, rest } where rest is the line with them taken out (the
- * move's name, usually). dose is in the app's style: "3 × 10", "10 reps", "30 s each side", "3 × 30 s".
+ * move's name, usually). dose is in the app's style: "3 × 10", "10 reps", "30 s a side", "3 × 30 s".
  */
 export function readNumbers(line) {
   let text = ` ${line} `;
@@ -94,7 +94,7 @@ export function readNumbers(line) {
   else if ((m = text.match(/@\s*(\d+(?:[.,]\d+)?\s*%(?:\s*(?:of\s*)?1rm)?)/i))) { weight = m[1].replace(/\s+/g, ' '); text = cut(text, m); }
 
   let side = '';
-  if ((m = text.match(SIDE)) && /\d|reps?|sets?|hold|amrap/i.test(text)) { side = ' each side'; text = cut(text, m); }
+  if ((m = text.match(SIDE)) && /\d|reps?|sets?|hold|amrap/i.test(text)) { side = ' a side'; text = cut(text, m); }
 
   let sets = null, reps = null, secs = null, other = null;
   const timeOf = (v, u) => (new RegExp(`^${UNIT_MIN}$`, 'i').test(u) ? num(v) * 60 : num(v));
@@ -347,7 +347,7 @@ export function readTable(rows) {
       else if (reps) dose = readNumbers(/^\d+(?:\s*[-–]\s*\d+)?$/.test(reps) ? `${reps} reps` : reps).dose || reps;
       else if (time) dose = toSecs(time) ? fmtSeconds(toSecs(time)) : time;
       else if (sets) dose = `${sets} sets`;
-      if (/each|per side|\/side/i.test(`${reps} ${cell(r, 'notes')}`) && dose && !/each side/.test(dose)) dose += ' each side';
+      if (/each|per side|\/side/i.test(`${reps} ${cell(r, 'notes')}`) && dose && !/(each|a) side/.test(dose)) dose += ' a side';
       const note = cell(r, 'notes');
       if (note && note.length <= 40) extra = [extra, note].filter(Boolean).join(', ');
       moves.set(`${name}#${moves.size}`, { name, dose, extra });
@@ -393,8 +393,8 @@ export function readJSON(data) {
       pick(o, /^(?:weight|load)(?:_?kg)?$/i) != null ? `${pick(o, /^(?:weight|load)(?:_?kg)?$/i)} kg` : ''].filter(Boolean).join(' ');
     const read = readNumbers(bits);
     const note = pick(o, /^(?:notes?|cues?)$/i);
-    const side = typeof note === 'string' && SIDE.test(note) && read.dose && !/each side/.test(read.dose);
-    return { name: tidyName(name), dose: side ? `${read.dose} each side` : read.dose, extra: read.extra || (typeof note === 'string' && note.length <= 40 && !side ? note : '') };
+    const side = typeof note === 'string' && SIDE.test(note) && read.dose && !/(each|a) side/.test(read.dose);
+    return { name: tidyName(name), dose: side ? `${read.dose} a side` : read.dose, extra: read.extra || (typeof note === 'string' && note.length <= 40 && !side ? note : '') };
   };
   const walk = (node, label) => {
     if (Array.isArray(node)) {

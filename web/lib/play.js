@@ -8,7 +8,7 @@ const TIME_TEXT = /(\d+(\.\d+)?\s*(s|sec|secs|second|seconds|min|mins|minute|min
 // Holds named as such, whatever the box says
 const TIMED_NAMES = ['plank', 'hang', 'hold', 'wall sit', 'l sit', 'lsit', 'hollow body', 'isometric', 'iso hold', 'static'];
 
-/** Whether a move is done for time (a plank, a dead hang, "30 s each side") rather than for reps. */
+/** Whether a move is done for time (a plank, a dead hang, "30 s a side") rather than for reps. */
 export function isTimed(name, ...amounts) {
   if (amounts.some(a => TIME_TEXT.test(String(a ?? '')))) return true;
   const n = ` ${normName(name)} `;

@@ -8,7 +8,7 @@ import { adjustMany, mean, sd, median, welch, ols, rankCorrelate, varianceRatio,
 
 const round1 = v => Math.round(v * 10) / 10;
 const short = d => parseDate(d).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
-const lower = n => (/^[A-Z][a-z]/.test(n) ? n[0].toLowerCase() + n.slice(1) : n);
+const lower = n => (/^[A-Z][a-z]*(?![A-Za-z]*[A-Z])\b/.test(n) ? n[0].toLowerCase() + n.slice(1) : n);
 const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MORE = { sleep: 'better sleep', stress: 'higher stress', 'derived-exercise': 'more exercise', 'derived-steps': 'more steps', 'derived-sleephours': 'more sleep' };
 const kick = (what, p) => (p == null ? what : `${what} · ${sureness(p)}`);

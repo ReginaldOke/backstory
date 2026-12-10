@@ -33,18 +33,23 @@
     addEventListener('resize', layEdge);
 
     // Each clip in the look the page is in. Under each clip sits its still frame, which shows straight
-    // away, so the screen is never blank: the clip fades in over it only once it's really playing. The clip
-    // showing loads first and the others load behind it. iPhone sometimes refuses to start a video on its
-    // own (Low Power Mode, say); then the still stays, and it's tried again on a tap or as the page scrolls.
+    // away, so the screen is never blank: the clip fades in over it only once it's really playing. Only the
+    // clip showing and the one after it load, so a slow connection isn't spent on clips that may never be
+    // seen; with Data Saver on or a 2G connection there are only the stills. iPhone sometimes refuses to start
+    // a video on its own (Low Power Mode, say); then the still stays, and it's tried again on a tap or as the
+    // page scrolls.
     const videos = [...phone.querySelectorAll('video')];
     const byClip = new Map(videos.map(v => [v.dataset.clip, v]));
     const stillOf = new Map(videos.map(v => { const i = new Image(); i.className = 'still'; i.alt = ''; i.decoding = 'async'; v.before(i); return [v, i]; }));
+    const net = navigator.connection;
+    const stillsOnly = () => !!net?.saveData || /(^|-)2g$/.test(net?.effectiveType ?? '');
     let showing = null;
     const current = () => byClip.get(showing);
     const srcFor = v => `assets/site/${v.dataset.clip}-${theme()}.mp4`;
-    const posters = () => videos.forEach(v => { v.poster = stillOf.get(v).src = srcFor(v).replace('.mp4', '.jpg'); });
-    const load = v => { if (v && v.dataset.loaded !== srcFor(v)) { v.classList.remove('live'); v.preload = 'auto'; v.src = srcFor(v); v.dataset.loaded = srcFor(v); } };
-    const loadAll = () => videos.forEach(load);
+    // A still loads with its clip's turn coming up, like the clip itself
+    const poster = v => { const i = v && stillOf.get(v), src = v && srcFor(v).replace('.mp4', '.jpg'); if (i && i.getAttribute('src') !== src) i.src = src; };
+    const posters = () => { poster(videos[0]); poster(videos[1]); };
+    const load = v => { if (v && !stillsOnly() && v.dataset.loaded !== srcFor(v)) { v.classList.remove('live'); v.preload = 'auto'; v.src = srcFor(v); v.dataset.loaded = srcFor(v); } };
     let tried = 0;
     const play = v => { if (!still && v && v === current() && v.paused) { tried = performance.now(); v.play().catch(() => {}); } };
     videos.forEach(v => {
@@ -56,9 +61,8 @@
     for (const e of ['touchend', 'click', 'keydown']) addEventListener(e, () => play(current()), { passive: true });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) play(current()); });
     posters();
-    videos[0].addEventListener('canplay', loadAll, { once: true });
-    addEventListener('load', () => setTimeout(loadAll, 1200), { once: true });
     const show = (clip, next) => {
+      poster(byClip.get(clip)); poster(byClip.get(next));
       load(byClip.get(next));
       // show runs every frame while scrolling: a refused clip is tried again every couple of seconds
       if (clip === showing) { if (current()?.paused && performance.now() - tried > 2000) play(current()); return; }
@@ -70,7 +74,7 @@
         if (on) { load(v); if (v.readyState) v.currentTime = 0; play(v); } else v.pause();
       });
     };
-    onTheme(() => { const c = showing; showing = null; posters(); videos.forEach(v => { v.dataset.loaded = ''; }); show(c); loadAll(); });
+    onTheme(() => { const c = showing; showing = null; videos.forEach(v => { v.dataset.loaded = ''; }); show(c); });
 
     // Where the phone sits beside each section. On a phone screen it's large and central, its top three
     // quarters showing above the words, so the screen can be read
@@ -167,7 +171,7 @@
       phone.style.transform = `translate3d(${x.toFixed(1)}px, ${yy.toFixed(1)}px, 0) scale(${s.toFixed(4)})
         rotateX(${(rx + sway * 0.6).toFixed(2)}deg) rotateY(${(ry + sway).toFixed(2)}deg) rotateZ(${rz.toFixed(2)}deg)`;
     };
-    show('patterns', 'track');
+    show(anchors[0].clip, anchors[1]?.clip);
     requestAnimationFrame(frame);
   }
 

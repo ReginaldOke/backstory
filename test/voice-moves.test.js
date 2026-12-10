@@ -12,7 +12,7 @@ test('what was said becomes moves with their reps', () => {
   assert.deepEqual(spokenMoves('20 Bulgarian split squats'), [{ name: 'Bulgarian split squats', did: '20' }]);
   assert.deepEqual(spokenMoves('I did 12 more squats'), [{ name: 'Squats', did: '12' }]);
   assert.deepEqual(spokenMoves('twenty five pushups and a forty five second plank'), [{ name: 'Push-up', did: '25' }, { name: 'Plank', did: '45 s' }]);
-  assert.deepEqual(spokenMoves('side plank 30 seconds each side'), [{ name: 'Side plank', did: '30 s each side' }]);
+  assert.deepEqual(spokenMoves('side plank 30 seconds each side'), [{ name: 'Side plank', did: '30 s a side' }]);
   assert.deepEqual(spokenMoves('um'), []);
 });
 

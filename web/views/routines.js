@@ -155,7 +155,9 @@ function tonesFor(list) {
 }
 
 /** "3 × 4 · 10 s hold": a move's target, with its second box when it has one. */
-export const doseText = it => [it.dose, it.extra].filter(Boolean).join(' · ');
+export const doseText = it => [aSide(it.dose), it.extra].filter(Boolean).join(' · ');
+/** "3 × 4 each side" reads as "3 × 4 a side": shorter, so it fits its box. Older routines saved the long way. */
+const aSide = t => t?.replace(/\beach side\b/g, 'a side');
 
 /** The quick way: a circle that marks the routine done for today (with its usual reps), or undoes it. */
 // The list is redrawn on every tick: this is the one that just went on, so only it pops
@@ -229,9 +231,9 @@ function sessionFor(r, date, fromCheckin) {
       const sets = today?.sets ?? last?.sets ?? (it.sets ? [{}, ...it.sets.map(x => ({ did: x.dose, extra: x.extra, label: x.label }))] : null);
       // extraDose is the routine's own second box (a hold, say), kept apart from what's typed today
       return {
-        name: it.name, dose: it.dose, extraDose: it.extra, done: !!today,
-        did: pick('did', it.dose), extra: first(today)?.extra ?? first(last)?.extra ?? it.extra ?? '',
-        rows: (sets ?? []).slice(1).map(x => ({ did: x.did ?? x.dose ?? '', extra: x.extra ?? '', ...(x.label ? { label: x.label } : {}) })),
+        name: it.name, dose: aSide(it.dose), extraDose: it.extra, done: !!today,
+        did: aSide(pick('did', it.dose)), extra: first(today)?.extra ?? first(last)?.extra ?? it.extra ?? '',
+        rows: (sets ?? []).slice(1).map(x => ({ did: aSide(x.did ?? x.dose ?? ''), extra: x.extra ?? '', ...(x.label ? { label: x.label } : {}) })),
       };
     }),
     intensity: draft?.intensity.get(r.linkedFactorId) ?? logged?.intensity ?? 2,

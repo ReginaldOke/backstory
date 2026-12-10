@@ -6,7 +6,7 @@ const n = v => Number(v.replace(',', '.'));
 
 /**
  * The one number worth charting for a logged move, or null: weight if there is one ("75 kg"), else a
- * time ("0:45", "30 s", "2 min" as seconds), else reps ("3 × 8" is 24, "× 6 each side" is 6).
+ * time ("0:45", "30 s", "2 min" as seconds), else reps ("3 × 8" is 24, "× 6 a side" is 6).
  */
 export function moveValue(entry = {}) {
   // In sets: the heaviest weight, else every set's reps or time added up
