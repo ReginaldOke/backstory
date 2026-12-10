@@ -537,8 +537,9 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
       tag.style.transform = `translate3d(${clamp(midX - tw / 2, 10, W - tw - 10).toFixed(1)}px, ${ty.toFixed(1)}px, 0)`;
     }
     paintLegend(cur);
-    paintGlow(st, cur);
-    fillDay();
+    // The sky's colour and the day below wait until the days come to rest: either one repainted
+    // mid-swipe costs a phone frames
+    if (!drag && !pinch && motion < 0.05) { paintGlow(st, cur); fillDay(); }
   }
 
   // The wash rising from the bottom follows the pain: the day under the cursor as the days move, or the
@@ -662,8 +663,7 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
   function step(d, ms = 1000, ease = easeInOut, vel = null) {
     if (overview) return diveAt(v.center, d);
     if (free) {
-      const list = stops[lens], c = v.center;
-      const j = d > 0 ? list.findIndex(x => frameOf(x).center > c + 0.5) : list.map(x => frameOf(x).center < c - 0.5).lastIndexOf(true);
+      const j = findingAhead(d);
       free = null;
       if (j < 0) { show(0, 650, easeOut, vel); return false; }
       index[lens] = j;
@@ -809,7 +809,7 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
       drag.axis = Math.abs(dx) >= Math.abs(dy) ? 'x' : dy > 0 && scroller.scrollTop <= 0 && !drag.scrub ? 'pull' : 'none';
       drag.x = e.clientX; drag.y = e.clientY; drag.center = v.center;
       if (drag.axis === 'x') { for (const k of ['center', 'dayW']) { tweens.delete(k); springs.delete(k); } }
-      drag.samples = [];
+      drag.samples = [{ t: now, x: e.clientX }];
       if (drag.axis === 'pull') drag.pull = true;
       return;
     }
@@ -827,13 +827,29 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
       for (const a of homeAnims) { a.pause(); a.currentTime = (a.effect.getTiming().delay ?? 0) + 420 * (1 - Math.min(1, give / 220)); }
       return;
     }
-    if (drag.axis !== 'x') return;
-    const d = e.clientX - drag.x;
+    if (drag.axis === 'x') tweens.delete('drag');
+  };
+  // The days follow the finger in the frame loop rather than at each touch: touches can arrive unevenly
+  // against the screen's frames, so the days go where the finger was a moment ago (the longest recent
+  // gap between touches), read smoothly between the touches either side of it, and every frame moves
+  // them an even step
+  function followFinger() {
+    const s = drag.samples;
+    let gap = 8;
+    for (let j = Math.max(1, s.length - 4); j < s.length; j++) gap = Math.max(gap, s[j].t - s[j - 1].t);
+    const t = performance.now() - Math.min(gap, 34);
+    let x = s[0].x;
+    for (let j = s.length - 1; j > 0; j--) {
+      const a = s[j - 1], b = s[j];
+      if (a.t > t) continue;
+      x = t >= b.t ? b.x : a.x + ((b.x - a.x) * (t - a.t)) / Math.max(1, b.t - a.t);
+      break;
+    }
+    const d = x - drag.x;
     // The days stop at the first and the last: nothing to drag into past either end
     v.center = clamp(drag.center - d / v.dayW, 0, n - 1);
-    tweens.delete('drag');
     v.drag = clamp(d / W, -1, 1);
-  };
+  }
   function springBack() {
     for (const a of homeAnims) a.play();
     root.animate([{ transform: root.style.transform }, { transform: 'none' }], { duration: 420, easing: 'cubic-bezier(.2,.9,.25,1.15)' });
@@ -859,6 +875,7 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
     if (!drag || e.pointerId !== drag.id) return;
     const d = drag;
     drag = null;
+    lastSig = ''; // drawn again at rest, for the sky and the day that waited on the finger
     tween('drag', 0, 650, easeOut);
     if (!d.axis) return tapAt(e, performance.now() - d.t0);
     if (d.axis === 'pull') {
@@ -872,17 +889,29 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
       return;
     }
     if (d.axis !== 'x') return;
-    const dx = e.clientX - d.x;
-    // The finger's speed over its last tenth of a second: none if it had stopped before lifting
-    const now = performance.now(), recent = (d.samples ?? []).filter(p => now - p.t < 100);
+    // Where the finger last was (a cancelled touch can report nowhere), and its speed over its last tenth
+    // of a second: none if it had stopped before lifting
+    const s = d.samples ?? [], now = performance.now(), dx = (s.at(-1)?.x ?? d.x) - d.x;
+    const recent = now - (s.at(-1)?.t ?? 0) < 60 ? s.filter(p => now - p.t < 100) : [];
     const vx = recent.length >= 2 ? (recent.at(-1).x - recent[0].x) / Math.max(16, recent.at(-1).t - recent[0].t) : 0;
-    // A flick goes to the next finding that way (when there is one); a slower drag scrolls freely, landing
-    // on a finding only if it stops near one
-    const dir = vx < 0 ? 1 : -1;
-    if (!overview && Math.abs(vx) > FLICK && Math.abs(dx) > 24 && findingTo(dir)) { step(dir, 900, easeOut, -vx / v.dayW); return; }
+    // A flick goes on to the next finding that way from where the days are now, never back to one the
+    // drag already passed; a slower drag scrolls freely, landing on a finding only if it stops near one
+    const dir = vx < 0 ? 1 : -1, ahead = !overview && Math.abs(vx) > FLICK && Math.abs(dx) > 24 ? findingAhead(dir) : -1;
+    if (ahead >= 0) {
+      free = null;
+      index[lens] = ahead;
+      vibrate(8);
+      show(dir, 900, easeOut, -vx / v.dayW);
+      return;
+    }
     settle(-vx / v.dayW);
   };
   const FLICK = 0.45; // px per ms
+  /** The first finding past where the days are now, in direction d (1 on in time, -1 back), or -1. */
+  function findingAhead(d) {
+    const list = stops[lens], c = v.center;
+    return d > 0 ? list.findIndex(x => frameOf(x).center > c + 0.5) : list.map(x => frameOf(x).center < c - 0.5).lastIndexOf(true);
+  }
   // Glide on at the finger's speed and slow to a stop. Coming to rest near a finding's dot, it lands on
   // the dot instead, carried there from the same speed; anywhere else it rests on the nearest day, and
   // the words above tell that day.
@@ -895,7 +924,13 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
     const rest = clamp(v.center + vel * TAU, 0, n - 1);
     const reach = Math.max(0.6, 64 / v.dayW);
     let near = -1, best = Infinity;
-    stops[lens].forEach((x, j) => { const dist = Math.abs(frameOf(x).center - rest); if (dist < best) { best = dist; near = j; } });
+    // Still moving when it was let go: only findings that way count, so it never jolts back the other way
+    const way = Math.abs(vel * v.dayW) > 0.08 ? Math.sign(vel) : 0;
+    stops[lens].forEach((x, j) => {
+      const at = frameOf(x).center, dist = Math.abs(at - rest);
+      if (way && (at - v.center) * way < -0.05) return;
+      if (dist < best) { best = dist; near = j; }
+    });
     if (near >= 0 && best <= reach) {
       const dir = Math.sign(near - index[lens]) || 0;
       if (near !== index[lens] || free) vibrate(8);
@@ -992,6 +1027,7 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
     // Springs: stepped in small slices so a slow frame can't overshoot
     const dt = Math.min(48, now - (lastNow || now));
     lastNow = now;
+    if (drag?.axis === 'x') followFinger();
     for (const [key, sp] of springs) {
       const w = key === 'center' ? 0.0095 : 0.011;
       for (let left = dt; left > 0; left -= 4) {
