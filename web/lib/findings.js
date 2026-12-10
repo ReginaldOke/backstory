@@ -216,7 +216,7 @@ function commonDays(story, pain, logged, span, best) {
   const tenths = x => Math.round(x * 10);
   const phrase = t => {
     const up = t.w.diff > 0, logged = !(t.l.measure === 'score' || t.l.measure === 'derived');
-    return logged ? (up ? lower(t.l.name) : `no ${lower(t.l.name)}`) : up ? t.l.more : `less ${lower(t.l.name)}`;
+    return logged ? (up ? lower(t.l.name) : `no ${lower(t.l.name)}`) : up ? t.l.more : t.l.less ?? `less ${lower(t.l.name)}`;
   };
   const detail = t => {
     const logged = !(t.l.measure === 'score' || t.l.measure === 'derived');

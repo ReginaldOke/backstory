@@ -41,7 +41,7 @@ function candidates(data, factors, checked) {
   // Routines done: sessions finished that day (0 on a check-in day without one)
   const sessions = new Map();
   for (const c of data.routineCompletions ?? []) if (c.completed) { const d = c.date ?? (c.timestamp && localDate(new Date(c.timestamp))); if (d) sessions.set(d, (sessions.get(d) ?? 0) + 1); }
-  if (sessions.size >= 3) out.push({ id: 'routines', name: 'Routines', goodHigh: true, more: 'more routines', value: d => (checked.has(d) ? sessions.get(d) ?? 0 : sessions.get(d) ?? null), fmt: v => (v ? `${v} done` : 'None') });
+  if (sessions.size >= 3) out.push({ id: 'routines', name: 'Routines', goodHigh: true, more: 'more routines', less: 'fewer routines', value: d => (checked.has(d) ? sessions.get(d) ?? 0 : sessions.get(d) ?? null), fmt: v => (v ? `${v} done` : 'None') });
   score('stress', 'Stress', e => e.stressScore, false, 'higher stress');
   score('sleep', 'Sleep', e => e.sleepQuality, true, 'better sleep');
   score('food', 'Eating', e => e.dietScore, true, 'eating better');
@@ -115,7 +115,7 @@ export function storyOf(data, factors, today) {
       // Where to read more about it: its own page
       const href = c.factor ? `#/factor/${c.id}` : c.id === 'stress' ? '#/score/stressScore' : c.id === 'sleep' ? '#/score/sleepQuality' : `#/insight/lag.${c.id}.0`;
       return {
-        id: c.id, name: c.name, more: c.more ?? MORE[c.id] ?? lower(c.name), goodHigh: c.goodHigh, r: c.r, p: c.p, lag: c.lag, sure: sureness(c.p), bad: c.r > 0, measure: c.factor?.measureType ?? (c.score ? 'score' : 'derived'),
+        id: c.id, name: c.name, more: c.more ?? MORE[c.id] ?? lower(c.name), less: c.less, goodHigh: c.goodHigh, r: c.r, p: c.p, lag: c.lag, sure: sureness(c.p), bad: c.r > 0, measure: c.factor?.measureType ?? (c.score ? 'score' : 'derived'),
         values: c.raw.map(v => (v == null ? null : v / max)), raw: c.raw, fmt: c.fmt, href, ...linkWords(c, painAt),
       };
     };
