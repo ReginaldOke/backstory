@@ -10,6 +10,7 @@ import { checkinDraft } from './checkin.js';
 import { MoveFigure, figureTop } from './figure.js';
 import { isTimed, formVideoUrl, startIndex } from '../lib/play.js';
 import { calmFor } from '../lib/calm.js';
+import { formNotes } from '../lib/form-notes.js';
 import { keepAwake, openVideo } from '../lib/native.js';
 import { dragHandles } from './sortable.js';
 import { libraryRoutine } from '../lib/routine-library.js';
@@ -823,7 +824,7 @@ export function RoutineView(ctx) {
         oninput: e => { x.did = e.target.value; s.touched = true; fitAll(); },
         onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); focusNext(did); } },
       });
-      scrubNumber(did, () => it.dose || '0', () => { s.touched = true; fitAll(); });
+      scrubNumber(did, () => it.dose || '0', () => { s.touched = true; markAt(it); fitAll(); });
       const extras = Array.from({ length: cols }, (_, k) => h('input', {
         type: 'text', class: 'did-input extra-input', value: cells(x)[k] ?? '', placeholder: '…', enterkeyhint: 'done',
         'aria-label': `Box ${k + 2} for ${it.name}${i ? `, set ${i + 1}` : ''}, like weight or a note`,
@@ -948,8 +949,11 @@ export function RoutineView(ctx) {
 
     const inner = editOnTap(h('div', { class: 'log-inner' }, main, setLines));
     const del = h('button', { type: 'button', class: 'log-del', 'aria-label': `Delete ${it.name || 'move'}`, onclick: () => remove() }, 'Delete');
-    const row = h('div', { class: 'log-row' }, del, inner);
+    const row = h('div', { class: `log-row${it.at ? ' current' : ''}` }, del, inner);
     rowItem.set(row, it);
+    // Typing in a move, or adding or taking away a set, makes it the one you're on
+    row.addEventListener('input', () => markAt(it));
+    row.addEventListener('click', e => { if (e.target.closest('.extra-add')) markAt(it); });
     // Hold the move to carry it, sets and all: into a gap to put it there, or onto another move to join it
     holdToCarry(inner, {
       skip: '.did-input, .extra-add, .log-fields, input:not([readonly])',
@@ -1021,6 +1025,14 @@ export function RoutineView(ctx) {
     inner.addEventListener('pointerup', endSwipe);
     inner.addEventListener('pointercancel', endSwipe);
     return row;
+  }
+
+  // The move last changed is lit a shade lighter, so you can see where you're up to
+  function markAt(it) {
+    if (it.at) return;
+    for (const x of s.items) delete x.at;
+    it.at = true;
+    for (const el of rowsNow()) el.classList.toggle('current', rowItem.get(el) === it);
   }
 
   const paint = () => {
@@ -1785,9 +1797,11 @@ export function RoutineRunView(ctx) {
   ctx.onCleanup(() => clocks.forEach((c, it) => { if (c.start) keepTime(s, it.name, fmtClock(Date.now() - c.start)); }));
   // The screen stays on while you follow along, so the phone doesn't lock mid-move
   ctx.onCleanup(keepAwake());
-  const root = keepOn(h('div', { class: 'flow' }), s);
+  const root = keepOn(h('div', { class: 'flow run-flow' }), s);
   const back = () => { location.replace(`#/routine/${r.id}?date=${date}${fromCheckin ? '&from=checkin' : ''}`); };
   const go = to => { if (to < 0 || to >= moves.length || to === i) return; dir = Math.sign(to - i); i = to; vibrate(4); render(); };
+  // The move last changed here is the one the routine page shows you're up to
+  const markAt = it => { if (it.at) return; for (const x of s.items) delete x.at; it.at = true; };
 
   // A swipe sideways on the move steps through the routine, like turning a page
   let swipe = null;
@@ -1834,15 +1848,15 @@ export function RoutineRunView(ctx) {
     const amount = h('input', {
       type: 'text', class: 'did-input did-big', value: it.did || it.dose || '', placeholder: 'Reps', enterkeyhint: 'done',
       'aria-label': `What you did: ${it.name}`,
-      oninput: e => { it.did = e.target.value; },
+      oninput: e => { it.did = e.target.value; markAt(it); },
       onkeydown: e => { if (e.key === 'Enter') e.target.blur(); },
     });
-    scrubNumber(amount, () => it.dose || '0');
+    scrubNumber(amount, () => it.dose || '0', () => markAt(it));
     // The second box (a hold, a weight) when the move has one, beside the first
     const extra = it.extra || it.extraDose ? h('input', {
       type: 'text', class: 'did-input did-big extra-input', value: it.extra || it.extraDose || '', enterkeyhint: 'done',
       'aria-label': `Second box for ${it.name}`,
-      oninput: e => { it.extra = e.target.value; },
+      oninput: e => { it.extra = e.target.value; markAt(it); },
       onkeydown: e => { if (e.key === 'Enter') e.target.blur(); },
     }) : null;
     if (extra) scrubNumber(extra, () => it.extraDose || '0');
@@ -1882,14 +1896,25 @@ export function RoutineRunView(ctx) {
         return extra ? h('div', { class: 'did-pair' }, box, extra) : box;
       })(), isTimed(it.name, it.dose, it.did) ? timer(it, amount) : null,
       h('div', { class: 'stage-room', 'aria-hidden': 'true' }));
+    // How to do it well, under the reps: its first line shows at the foot of the page and fades away,
+    // and the page scrolls up to read the rest
+    const notes = how ? null : formNotes(it.name);
+    const page = h('div', { class: `run-scroll${notes ? ' has-notes' : ''}${dir ? ` enter-${dir > 0 ? 'next' : 'prev'}` : ''}` }, stage,
+      notes ? h('ul', { class: 'form-notes', 'aria-label': `Form for ${it.name}` }, notes.map(t => h('li', {}, t))) : null);
+    if (notes) {
+      const ends = () => page.classList.toggle('at-end', page.scrollTop + page.clientHeight >= page.scrollHeight - 2);
+      page.addEventListener('scroll', ends, { passive: true });
+      requestAnimationFrame(ends);
+    }
     root.replaceChildren(
       h('header', { class: 'flow-head' }, iconButton('✕', 'Back to the routine', back), h('span', { class: 'eyebrow' }, R.routineLabel(r)), h('span', { class: 'timer' }, `${i + 1}/${moves.length}`)),
-      bar, stage,
+      bar, page,
       h('div', { class: 'flow-footer' },
         i > 0 ? iconButton('‹', 'Previous move', () => go(i - 1)) : h('span'),
         h('button', {
           type: 'button', class: 'btn primary wide', onclick: () => {
             it.done = true;
+            markAt(it);
             if (last) saveSession(s, { fromCheckin }); else go(i + 1);
           },
         }, last ? 'Finish' : 'Next')));

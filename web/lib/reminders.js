@@ -2,9 +2,9 @@
 import * as R from './repos.js';
 import * as core from './reminders-core.js';
 import { motion } from './motion.js';
-import { notify, dismissKey } from './notify.js';
+import { notify, dismissKey, hasKey } from './notify.js';
 import { localDate, minutesSince } from './dates.js';
-import { startNative, syncNotifications, checkinNudge } from './native.js';
+import { startNative, syncNotifications, checkinNudge, clearDeliveredCheckin } from './native.js';
 import { parseReminder, reminderOn, stillFor } from './labels.js';
 
 const TICK_MS = 20_000;
@@ -17,6 +17,17 @@ export function start() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) wake('foreground'); });
   setInterval(() => wake('tick'), TICK_MS);
   startNative({ respond, onMotion });
+  // Checked in, from anywhere (the check-in, filling the day in from the calendar, another tab): the
+  // reminder to do it goes, here and on the lock screen
+  R.subscribe(clearCheckinNudge);
+}
+
+let clearedOn = null;
+function clearCheckinNudge() {
+  const today = localDate();
+  if (!R.checkins.entryFor(today)) return;
+  if (hasKey('checkin')) dismissKey('checkin');
+  if (clearedOn !== today) { clearedOn = today; clearDeliveredCheckin(); }
 }
 
 export const status = () => ({ pending: R.reminders.pending(), awaiting: R.reminders.awaiting()[0] ?? null });

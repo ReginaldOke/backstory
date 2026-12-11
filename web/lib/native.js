@@ -163,6 +163,14 @@ async function plan() {
   await notifyCare(s, now);
 }
 
+/** Takes today's check-in reminder off the lock screen and Notification Centre once it's done. */
+export async function clearDeliveredCheckin() {
+  if (!isNative) return;
+  const { notifications = [] } = await Notes.getDeliveredNotifications().catch(() => ({}));
+  const done = notifications.filter(n => n.title === CHECKIN_TITLE);
+  if (done.length) await Notes.removeDeliveredNotifications({ notifications: done }).catch(() => {});
+}
+
 async function notifyCareIfAllowed(s, now) {
   const { display } = await Notes.checkPermissions();
   if (display === 'granted') await notifyCare(s, now);
@@ -357,12 +365,13 @@ export async function openVideo(url) {
 
 // From three days in a row, the evening reminder says what's at stake
 const STREAK_WORTH = 3;
+const CHECKIN_TITLE = 'Time to check in';
 
 /** The check-in reminder for a date: the streak it would keep going, counted up to the day before. */
 export function checkinNudge(date) {
   let n = 0;
   for (let d = addDays(date, -1); R.checkins.entryFor(d); d = addDays(d, -1)) n++;
-  return { title: 'Time to check in', body: n >= STREAK_WORTH ? `Keep your ${n}-day streak going.` : 'Takes about a minute.' };
+  return { title: CHECKIN_TITLE, body: n >= STREAK_WORTH ? `Keep your ${n}-day streak going.` : 'Takes about a minute.' };
 }
 
 /** iPhone's rating card, once ever, from a good moment. iOS itself decides whether it appears. */

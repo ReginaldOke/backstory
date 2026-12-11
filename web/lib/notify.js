@@ -46,6 +46,8 @@ export function dismiss(id) {
   emit();
 }
 
+export const hasKey = key => banners.some(b => b.key === key);
+
 export function dismissKey(key) {
   banners = banners.filter(b => b.key !== key);
   emit();

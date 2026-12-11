@@ -1244,6 +1244,22 @@ a.routine-card:active { transform: scale(0.98); background: rgba(255, 255, 255, 
   opacity: 0; transition: opacity .2s; cursor: pointer;
 }
 .log-row.open .log-del, .log-row.swiping .log-del { opacity: 1; }
+/* The move last changed: a shade lighter, so you can see where you're up to */
+.routine-page .log-inner::before {
+  content: ''; position: absolute; inset: 3px 0; z-index: -1; border-radius: 14px;
+  background: rgba(255, 255, 255, 0.07); opacity: 0; transition: opacity .3s var(--ease-out);
+}
+.routine-page .log-row.current .log-inner::before { opacity: 1; }
+/* The rows reach a little past the page's edge so the lighter one has room around its words; the lines
+   between them stay in line with the page */
+.routine-page .log-list { margin-inline: -8px; }
+.routine-page .log-list .log-inner { padding-inline: 10px; }
+.routine-page .log-list .log-row { border-top: 0; }
+.routine-page .log-list .log-row + .log-row::after { content: ''; position: absolute; top: 0; inset-inline: 8px; border-top: 1px solid var(--line); z-index: 2; pointer-events: none; transition: opacity .3s var(--ease-out); }
+.routine-page .log-list .log-row.current::after, .routine-page .log-list .log-row.current + .log-row::after { opacity: 0; }
+.routine-page .log-list .log-del { right: 8px; }
+.routine-page .log-row.lifted .log-inner::before, .routine-page .log-row.carried .log-inner::before { opacity: 0; }
+[data-theme="light"] .routine-page .log-inner::before { background: rgba(0, 0, 0, 0.045); }
 
 
 input.log-name {
@@ -2280,6 +2296,34 @@ button.prog-name { background: none; border: 0; padding: 0; color: inherit; font
 
 /* ---------- Player: the second box beside the first, and a line on how for calm activities ---------- */
 .did-pair { display: flex; gap: 10px; justify-content: center; align-items: center; width: min(100%, 360px); }
+/* The player scrolls when a move has form notes: the move fills the page but for a strip at the foot,
+   where the notes' first line shows and fades out. Read to the end, the fade lifts */
+@property --notes-fade { syntax: '<length>'; inherits: false; initial-value: 0px; }
+.flow.run-flow { height: 100dvh; min-height: 0; }
+.run-scroll {
+  flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain;
+  touch-action: pan-y; scrollbar-width: none;
+}
+.run-scroll::-webkit-scrollbar { display: none; }
+.run-scroll > .move-stage { flex: 1 0 auto; }
+.run-scroll.has-notes { --peek: 64px; --notes-fade: 72px; transition: --notes-fade .35s var(--ease-out); }
+.run-scroll.has-notes.at-end { --notes-fade: 0px; }
+.run-scroll.has-notes > .move-stage { flex: none; min-height: calc(100% - var(--peek)); padding-bottom: 14px; }
+.run-scroll.has-notes {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - var(--notes-fade)), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - var(--notes-fade)), transparent);
+}
+/* On a short screen the figure gives up some height, so the notes still peek in above Next */
+.run-scroll.has-notes .move-art .move-figure { width: min(100%, 320px, max(160px, calc((100dvh - 545px) * 200 / 140))); }
+.form-notes {
+  list-style: none; width: 100%; max-width: 340px; margin: 0 auto; padding: 0 var(--gutter) 32px;
+  display: flex; flex-direction: column; gap: 9px; font-size: 15px; line-height: 1.45; color: var(--ink-2); text-align: left;
+}
+.form-notes li { position: relative; padding-left: 16px; }
+.form-notes li::before { content: ''; position: absolute; left: 1px; top: .6em; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .45; }
+.run-scroll.enter-next .form-notes { animation: move-in-next .42s var(--ease-out) .09s both; }
+.run-scroll.enter-prev .form-notes { animation: move-in-prev .42s var(--ease-out) .09s both; }
+@media (prefers-reduced-motion: reduce) { .run-scroll .form-notes { animation: none; } }
 .run-how { max-width: 300px; margin: -4px auto 4px; text-align: center; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
 
 .did-pair .did-input.did-big { width: auto; flex: 1 1 0; min-width: 0; max-width: 170px; }

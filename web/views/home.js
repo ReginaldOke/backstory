@@ -190,7 +190,9 @@ function NoticeSlot(ctx) {
 
   function update() {
     const want = new Map();
-    for (const b of banners) want.set(`b${b.id}`, () => notice(`b${b.id}`, { ...b, onClose: () => dismiss(b.id) }));
+    // The check-in reminder only while today still needs one
+    const checkedIn = !!R.checkins.entryFor(localDate());
+    for (const b of banners) if (!(b.key === 'checkin' && checkedIn)) want.set(`b${b.id}`, () => notice(`b${b.id}`, { ...b, onClose: () => dismiss(b.id) }));
     // A week or a month without a flare: a little celebration, until dismissed or a few days have passed
     const calm = preview ? { id: preview, key: 'preview' } : calmBanner(R.checkins.all(), R.flares.all(), localDate(), R.settings().cheersDismissed ?? {});
     if (calm) {
