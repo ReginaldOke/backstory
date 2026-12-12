@@ -205,6 +205,14 @@
     .private h2 { margin: 0 0 18px; }
     .private p { color: var(--ink-2); margin: 0 auto 34px; max-width: 46ch; font-size: 19px; font-weight: 300; }
     .private .note { font-size: 14px; color: var(--ink-3); margin: 44px auto 0; }
+    /* The app icon as iOS draws it now: a rounded square with a thin lit glass edge */
+    .appicon { position: relative; width: 104px; height: 104px; margin: 0 auto 34px; border-radius: 23.5px; border-radius: 22.5%; overflow: hidden;
+      box-shadow: 0 1px 1px rgba(0,0,0,.25), 0 18px 40px -12px rgba(0,0,0,.55); }
+    .appicon img { display: block; width: 100%; height: 100%; }
+    .appicon::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+      box-shadow: inset 0 1.5px 0 rgba(255,255,255,.28), inset 0 0 0 1px rgba(255,255,255,.1), inset 0 -1px 0 rgba(255,255,255,.05);
+      background: linear-gradient(160deg, rgba(255,255,255,.14), rgba(255,255,255,0) 38%, rgba(255,255,255,0) 72%, rgba(255,255,255,.05)); }
+    @media (max-width: 600px) { .appicon { width: 84px; height: 84px; margin-bottom: 28px; } }
     footer { max-width: 1180px; margin: 0 auto; border-top: 1px solid var(--edge); padding: 28px 40px 48px; font-size: 14px; }
     footer nav { display: flex; gap: 22px; }
     footer a { text-decoration: none; color: var(--ink-2); }
@@ -361,6 +369,7 @@
     </div>
 
     <section class="private">
+      <div class="appicon reveal"><img src="icons/icon-512.png" alt="" width="104" height="104"></div>
       <h2 class="reveal">Your data stays on your phone</h2>
       <p class="reveal">There's no account to make, and no ads or tracking.</p>
       <div class="cta reveal">
