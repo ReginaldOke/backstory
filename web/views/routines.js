@@ -1841,27 +1841,71 @@ export function RoutineRunView(ctx) {
       requestAnimationFrame(ends);
     }
 
-    function edit() {
-      const box = h('textarea', {
-        class: 'notes-input', rows: 1, autocapitalize: 'sentences', 'aria-label': `Form notes for ${name}`,
-      });
-      box.value = notesFor(name, mine()).join('\n');
-      const fit = () => { box.style.height = 'auto'; box.style.height = `${box.scrollHeight}px`; };
-      // A tap on these keeps the keyboard up, rather than closing the box first
-      const keep = e => e.preventDefault();
+    // Editing keeps the list: each point is its own box with its dot. Return starts a new point after the
+    // caret, Backspace at the start of one joins it to the point above, and pasted lines become points
+    function edit(e) {
+      const tapped = e?.target?.closest?.('li');
+      const at = tapped ? [...tapped.parentNode.children].indexOf(tapped) : -1;
+      const list = h('div', { class: 'notes-edit', role: 'list', 'aria-label': `Form notes for ${name}` });
+      const fields = () => [...list.querySelectorAll('textarea')];
+      const keepAll = () => save(notesFromText(fields().map(f => f.value.replace(/\n/g, ' ')).join('\n')));
+      const fit = f => { f.style.height = 'auto'; f.style.height = `${f.scrollHeight}px`; };
+      const place = (f, pos) => { f.focus({ preventScroll: true }); f.setSelectionRange(pos, pos); };
+      function line(text, after) {
+        const f = h('textarea', { class: 'note-field', rows: 1, autocapitalize: 'sentences', enterkeyhint: 'enter', 'aria-label': 'Point' });
+        f.value = text;
+        f.addEventListener('input', () => {
+          // A paste with several lines: one point each
+          if (f.value.includes('\n')) {
+            const [first, ...rest] = f.value.split('\n');
+            f.value = first;
+            let prev = f.parentNode;
+            for (const t of rest) prev = line(t, prev);
+            fit(f); place(prev.firstChild, prev.firstChild.value.length);
+          }
+          fit(f); keepAll(); reset.hidden = !edited() || !builtIn.length;
+        });
+        f.addEventListener('keydown', ev => {
+          if (ev.isComposing) return;
+          const start = f.selectionStart, end = f.selectionEnd, row = f.parentNode;
+          if (ev.key === 'Enter') {
+            ev.preventDefault();
+            const next = line(f.value.slice(end), row);
+            f.value = f.value.slice(0, start); fit(f);
+            place(next.firstChild, 0); keepAll();
+          } else if (ev.key === 'Backspace' && start === 0 && end === 0 && row.previousSibling) {
+            ev.preventDefault();
+            const prev = row.previousSibling.firstChild, len = prev.value.length;
+            prev.value += f.value; row.remove(); fit(prev); place(prev, len); keepAll();
+            reset.hidden = !edited() || !builtIn.length;
+          } else if (ev.key === 'ArrowUp' && start === 0 && row.previousSibling) {
+            ev.preventDefault(); place(row.previousSibling.firstChild, row.previousSibling.firstChild.value.length);
+          } else if (ev.key === 'ArrowDown' && end === f.value.length && row.nextSibling) {
+            ev.preventDefault(); place(row.nextSibling.firstChild, 0);
+          }
+        });
+        const row = h('div', { class: 'note-line', role: 'listitem' }, f);
+        if (after) after.after(row); else list.append(row);
+        requestAnimationFrame(() => fit(f));
+        return row;
+      }
+      // A tap on these keeps the keyboard up, rather than closing the notes first
+      const keep = ev => ev.preventDefault();
       const reset = h('button', {
         type: 'button', class: 'notes-act', onpointerdown: keep, onmousedown: keep,
-        onclick: () => { box.value = builtIn.join('\n'); save(builtIn); fit(); reset.hidden = true; box.focus(); },
+        onclick: () => { list.replaceChildren(); for (const t of builtIn) line(t); save(builtIn); reset.hidden = true; const last = fields().at(-1); if (last) place(last, last.value.length); },
       }, 'Reset');
-      const done = h('button', { type: 'button', class: 'notes-act done', onpointerdown: keep, onmousedown: keep, onclick: () => box.blur() }, 'Done');
+      const done = h('button', { type: 'button', class: 'notes-act done', onpointerdown: keep, onmousedown: keep, onclick: () => document.activeElement?.blur() }, 'Done');
       reset.hidden = !edited() || !builtIn.length;
-      box.addEventListener('input', () => { fit(); save(notesFromText(box.value)); reset.hidden = !edited() || !builtIn.length; });
-      box.addEventListener('blur', show);
-      wrap.replaceChildren(box, h('div', { class: 'notes-actions' }, reset, done));
+      const now = notesFor(name, mine());
+      for (const t of now.length ? now : ['']) line(t);
+      // Leaving the notes (Done, or a tap anywhere else) shows them as a list again
+      list.addEventListener('focusout', ev => { if (!list.contains(ev.relatedTarget)) setTimeout(() => { if (!list.contains(document.activeElement)) show(); }); });
+      wrap.replaceChildren(list, h('div', { class: 'notes-actions' }, reset, done));
       page.classList.add('editing', 'at-end');
-      fit();
-      box.focus({ preventScroll: true });
-      box.setSelectionRange(box.value.length, box.value.length);
+      const f = fields()[at] ?? fields().at(-1);
+      for (const x of fields()) fit(x);
+      place(f, f.value.length);
       requestAnimationFrame(() => wrap.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
     }
 

@@ -2329,15 +2329,16 @@ button.prog-name { background: none; border: 0; padding: 0; color: inherit; font
 .notes-block .form-notes { max-width: none; padding: 6px 10px; margin: -6px -10px; width: calc(100% + 20px); border-radius: 14px; cursor: text; transition: background .2s var(--ease-out); -webkit-tap-highlight-color: transparent; }
 .notes-block .form-notes:active { background: rgba(255, 255, 255, 0.05); }
 .notes-block .form-notes:focus-visible { outline-offset: 2px; }
-.notes-input {
-  display: block; width: calc(100% + 20px); margin: -6px -10px 0; padding: 5px 9px 5px 25px; resize: none; overflow: hidden;
-  font: inherit; font-size: 15px; line-height: 1.45; color: var(--ink); background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 14px; outline: none; caret-color: var(--ink);
-  transition: border-color .2s var(--ease-out);
+.notes-edit {
+  display: flex; flex-direction: column; gap: 9px; width: calc(100% + 20px); margin: -6px -10px 0; padding: 6px 10px;
+  background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 14px;
 }
-.notes-input:focus { border-color: rgba(255, 255, 255, 0.22); }
-/* Each point's first line hangs out to the left, so where one ends and the next begins still shows */
-@supports (text-indent: 1em hanging each-line) { .notes-input { padding-left: 11px; text-indent: 14px hanging each-line; } }
+.note-line { position: relative; padding-left: 16px; }
+.note-line::before { content: ''; position: absolute; left: 1px; top: .6em; width: 5px; height: 5px; border-radius: 50%; background: var(--ink-2); opacity: .45; font-size: 15px; }
+.note-field {
+  display: block; width: 100%; margin: 0; padding: 0; border: 0; background: none; resize: none; overflow: hidden; outline: none;
+  font: inherit; font-size: 15px; line-height: 1.45; color: var(--ink); caret-color: var(--ink);
+}
 .notes-actions { display: flex; justify-content: flex-end; gap: 4px; margin: 6px -10px 0; }
 .notes-act { min-height: 36px; padding: 0 12px; border: 0; border-radius: 18px; background: none; font: inherit; font-size: 14px; color: var(--ink-2); }
 .notes-act.done { color: var(--ink); font-weight: 500; }
@@ -2345,8 +2346,7 @@ button.prog-name { background: none; border: 0; padding: 0; color: inherit; font
 .notes-add { display: block; margin: 0 auto; min-height: 36px; padding: 0 14px; border: 0; border-radius: 18px; background: none; font: inherit; font-size: 14px; color: var(--ink-3); }
 .notes-add:active { background: rgba(255, 255, 255, 0.06); }
 .run-scroll.editing { --notes-fade: 0px; }
-[data-theme="light"] .notes-input { background: rgba(0, 0, 0, 0.04); border-color: rgba(0, 0, 0, 0.1); }
-[data-theme="light"] .notes-input:focus { border-color: rgba(0, 0, 0, 0.22); }
+[data-theme="light"] .notes-edit { background: rgba(0, 0, 0, 0.04); border-color: rgba(0, 0, 0, 0.12); }
 [data-theme="light"] .notes-block .form-notes:active, [data-theme="light"] .notes-act:active, [data-theme="light"] .notes-add:active { background: rgba(0, 0, 0, 0.05); }
 .run-how { max-width: 300px; margin: -4px auto 4px; text-align: center; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
 
