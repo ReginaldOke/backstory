@@ -1514,3 +1514,19 @@ export const FORM_NOTES = [
 
 /** The form notes for a move's name, however it's written, or null. */
 export const formNotes = name => findByName(FORM_NOTES, name)?.notes ?? null;
+
+/** Where someone's own notes for a move are kept: the built-in entry it matches (so every way of writing
+ *  the name shares them), or the name itself for a move of their own. */
+export function notesKey(name) {
+  const entry = findByName(FORM_NOTES, name);
+  return entry ? entry.names[0] : String(name ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+/** The notes to show for a move: their own if they've changed them (an empty list if they cleared them), else the built-in ones. */
+export function notesFor(name, mine = {}) {
+  const key = notesKey(name);
+  return Object.hasOwn(mine, key) ? mine[key] : formNotes(name) ?? [];
+}
+
+/** Notes typed in a box, one point a line, as a list: blank lines go. */
+export const notesFromText = text => String(text).split('\n').map(l => l.trim()).filter(Boolean);

@@ -10,7 +10,7 @@ import { checkinDraft } from './checkin.js';
 import { MoveFigure, figureTop } from './figure.js';
 import { isTimed, formVideoUrl, startIndex } from '../lib/play.js';
 import { calmFor } from '../lib/calm.js';
-import { formNotes } from '../lib/form-notes.js';
+import { formNotes, notesKey, notesFor, notesFromText } from '../lib/form-notes.js';
 import { keepAwake, openVideo } from '../lib/native.js';
 import { dragHandles } from './sortable.js';
 import { libraryRoutine } from '../lib/routine-library.js';
@@ -1804,14 +1804,70 @@ export function RoutineRunView(ctx) {
   const markAt = it => { if (it.at) return; for (const x of s.items) delete x.at; it.at = true; };
 
   // A swipe sideways on the move steps through the routine, like turning a page
-  let swipe = null;
-  root.addEventListener('pointerdown', e => { if (!e.target.closest('input, button, a')) swipe = { x: e.clientX, y: e.clientY }; });
+  let swipe = null, swipedAt = 0;
+  root.addEventListener('pointerdown', e => { if (!e.target.closest('input, textarea, button, a')) swipe = { x: e.clientX, y: e.clientY }; });
   root.addEventListener('pointerup', e => {
     if (!swipe) return;
     const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
     swipe = null;
-    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) go(i + (dx < 0 ? 1 : -1));
+    if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) { swipedAt = performance.now(); go(i + (dx < 0 ? 1 : -1)); }
   });
+
+  /** The form notes under the reps: tap them to edit, one point a line. Changes are kept as the person's own
+   *  notes for that move, and Reset brings back the built-in ones. */
+  function notesBlock(name, page) {
+    const key = notesKey(name), builtIn = formNotes(name) ?? [];
+    const mine = () => R.settings().formNotes ?? {};
+    const edited = () => Object.hasOwn(mine(), key);
+    const save = lines => {
+      const all = { ...mine() };
+      if (lines.join('\n') === builtIn.join('\n')) delete all[key]; else all[key] = lines;
+      R.setSettings({ formNotes: all }, { quiet: true });
+    };
+    const wrap = h('div', { class: 'notes-block' });
+    const ends = () => page.classList.toggle('at-end', page.scrollTop + page.clientHeight >= page.scrollHeight - 2);
+    page.addEventListener('scroll', ends, { passive: true });
+
+    function show() {
+      page.classList.remove('editing');
+      const list = notesFor(name, mine());
+      const open = e => { if (performance.now() - swipedAt > 400) edit(e); };
+      wrap.replaceChildren(list.length
+        ? h('ul', {
+          class: 'form-notes', tabindex: 0, role: 'button', 'aria-label': `Form notes for ${name}. Edit`,
+          onclick: open, onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); edit(); } },
+        }, list.map(t => h('li', {}, t)))
+        : h('button', { type: 'button', class: 'notes-add', onclick: open }, 'Add notes'));
+      requestAnimationFrame(ends);
+    }
+
+    function edit() {
+      const box = h('textarea', {
+        class: 'notes-input', rows: 1, autocapitalize: 'sentences', 'aria-label': `Form notes for ${name}`,
+      });
+      box.value = notesFor(name, mine()).join('\n');
+      const fit = () => { box.style.height = 'auto'; box.style.height = `${box.scrollHeight}px`; };
+      // A tap on these keeps the keyboard up, rather than closing the box first
+      const keep = e => e.preventDefault();
+      const reset = h('button', {
+        type: 'button', class: 'notes-act', onpointerdown: keep, onmousedown: keep,
+        onclick: () => { box.value = builtIn.join('\n'); save(builtIn); fit(); reset.hidden = true; box.focus(); },
+      }, 'Reset');
+      const done = h('button', { type: 'button', class: 'notes-act done', onpointerdown: keep, onmousedown: keep, onclick: () => box.blur() }, 'Done');
+      reset.hidden = !edited() || !builtIn.length;
+      box.addEventListener('input', () => { fit(); save(notesFromText(box.value)); reset.hidden = !edited() || !builtIn.length; });
+      box.addEventListener('blur', show);
+      wrap.replaceChildren(box, h('div', { class: 'notes-actions' }, reset, done));
+      page.classList.add('editing', 'at-end');
+      fit();
+      box.focus({ preventScroll: true });
+      box.setSelectionRange(box.value.length, box.value.length);
+      requestAnimationFrame(() => wrap.scrollIntoView({ block: 'nearest', behavior: 'smooth' }));
+    }
+
+    show();
+    return wrap;
+  }
 
   /** A small timer for holds: tap to start, tap to stop, and the time goes in the move's box. */
   function timer(it, amount) {
@@ -1898,14 +1954,9 @@ export function RoutineRunView(ctx) {
       h('div', { class: 'stage-room', 'aria-hidden': 'true' }));
     // How to do it well, under the reps: its first line shows at the foot of the page and fades away,
     // and the page scrolls up to read the rest
-    const notes = how ? null : formNotes(it.name);
-    const page = h('div', { class: `run-scroll${notes ? ' has-notes' : ''}${dir ? ` enter-${dir > 0 ? 'next' : 'prev'}` : ''}` }, stage,
-      notes ? h('ul', { class: 'form-notes', 'aria-label': `Form for ${it.name}` }, notes.map(t => h('li', {}, t))) : null);
-    if (notes) {
-      const ends = () => page.classList.toggle('at-end', page.scrollTop + page.clientHeight >= page.scrollHeight - 2);
-      page.addEventListener('scroll', ends, { passive: true });
-      requestAnimationFrame(ends);
-    }
+    // Calm activities with a line on how have no notes; every other move has them, or a way to add some
+    const page = h('div', { class: `run-scroll${how ? '' : ' has-notes'}${dir ? ` enter-${dir > 0 ? 'next' : 'prev'}` : ''}` }, stage);
+    if (!how) page.append(notesBlock(it.name, page));
     root.replaceChildren(
       h('header', { class: 'flow-head' }, iconButton('✕', 'Back to the routine', back), h('span', { class: 'eyebrow' }, R.routineLabel(r)), h('span', { class: 'timer' }, `${i + 1}/${moves.length}`)),
       bar, page,

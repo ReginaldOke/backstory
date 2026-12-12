@@ -127,9 +127,9 @@ function hero(entry, today) {
 
   // Before the first check-in there's nothing to score or count: just the start, and the one thing to do
   if (!R.checkins.all().length) {
+    // (The Check in button sits on the blurred chart below)
     return h('section', { class: 'hero empty first' },
-      h('div', { class: 'hero-num' }, h('span', { class: 'giant' }, 'Day 1')),
-      h('div', { class: 'hero-side' }, h('a', { class: 'btn primary hero-cta', href: '#/checkin' }, 'Check in')));
+      h('div', { class: 'hero-num' }, h('span', { class: 'giant' }, 'Day 1')));
   }
   return h('section', { class: `hero${entry ? '' : ' empty'}` },
     h('div', { class: 'hero-num' },
@@ -319,10 +319,10 @@ function sampleTrendCard(today) {
     { key: 'helper', label: 'Walking', palette: PALETTES.helper, values: wave(0.3, 0.16, 2.2), format: () => '' },
   ];
   return h('section', { class: 'card glass trend-card is-sample' },
-    h('div', { class: 'row between' }, h('h2', {}, 'Trends'), h('span', { class: 'tag' }, 'Sample')),
+    h('div', { class: 'row between' }, h('h2', {}, 'Trends')),
     h('div', { class: 'sample-wrap' },
       h('div', { class: 'sample-chart', 'aria-hidden': 'true', inert: true }, TrendChart({ days, series })),
-      h('div', { class: 'frost' })));
+      h('div', { class: 'frost' }, h('a', { class: 'btn primary big', href: '#/checkin' }, 'Check in'))));
 }
 
 const CAL_ICON = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FORM_NOTES, formNotes } from '../web/lib/form-notes.js';
+import { FORM_NOTES, formNotes, notesKey, notesFor, notesFromText } from '../web/lib/form-notes.js';
 import { ROUTINE_LIBRARY } from '../web/lib/routine-library.js';
 import { ALL_MOVES } from '../web/views/figure.js';
 import { CALM } from '../web/lib/calm.js';
@@ -36,4 +36,15 @@ test('short, plain dot points', () => {
     }
   }
   assert.deepEqual(bad, []);
+});
+
+test('your own notes for a move replace the built-in ones, under every way of writing its name', () => {
+  assert.equal(notesKey('Curl up'), notesKey('McGill curl-up'));
+  const mine = { [notesKey('curl-up')]: ['Keep my left knee bent.'] };
+  assert.deepEqual(notesFor('Curl up', mine), ['Keep my left knee bent.']);
+  assert.deepEqual(notesFor('Bird dog', mine), formNotes('Bird dog'));
+  assert.deepEqual(notesFor('Curl up', { [notesKey('curl up')]: [] }), []);
+  assert.equal(notesKey('  My Odd   Move '), 'my odd move');
+  assert.deepEqual(notesFor('My odd move', {}), []);
+  assert.deepEqual(notesFromText('One\n\n  Two  \n'), ['One', 'Two']);
 });
