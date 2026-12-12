@@ -1,13 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
   <defs>
     <radialGradient id="bg" cx="0.3" cy="0.25" r="0.95">
-      <stop offset="0" stop-color="#36363a"/>
-      <stop offset="0.6" stop-color="#232326"/>
-      <stop offset="1" stop-color="#1b1b1d"/>
-    </radialGradient>
-    <radialGradient id="warm" cx="0.85" cy="0.9" r="0.5">
-      <stop offset="0" stop-color="#5a2a24" stop-opacity="0.25"/>
-      <stop offset="1" stop-color="#5a2a24" stop-opacity="0"/>
+      <stop offset="0" stop-color="#2a2a2e"/>
+      <stop offset="0.6" stop-color="#18181a"/>
+      <stop offset="1" stop-color="#0f0f10"/>
     </radialGradient>
     <linearGradient id="spine" x1="0" y1="220" x2="0" y2="806" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#ffffff"/>
@@ -22,10 +18,9 @@
     </filter>
   </defs>
   <rect width="1024" height="1024" fill="url(#bg)"/>
-  <rect width="1024" height="1024" fill="url(#warm)"/>
   <g fill="none" stroke="url(#spine)" stroke-linecap="round">
-    <path id="s" d="M512 222 C 606 300, 592 424, 520 522 C 448 620, 418 720, 512 806" stroke-width="66" opacity="0.45" filter="url(#glow)"/>
-    <path d="M512 222 C 606 300, 592 424, 520 522 C 448 620, 418 720, 512 806" stroke-width="52" opacity="0.6" filter="url(#soft)"/>
-    <path d="M512 222 C 606 300, 592 424, 520 522 C 448 620, 418 720, 512 806" stroke-width="42"/>
+    <path d="M512 222 C 418 300, 432 424, 504 522 C 576 620, 606 720, 512 806" stroke-width="90" opacity="0.56" filter="url(#glow)"/>
+    <path d="M512 222 C 418 300, 432 424, 504 522 C 576 620, 606 720, 512 806" stroke-width="57" opacity="0.6" filter="url(#soft)"/>
+    <path d="M512 222 C 418 300, 432 424, 504 522 C 576 620, 606 720, 512 806" stroke-width="46"/>
   </g>
 </svg>
