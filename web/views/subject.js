@@ -49,7 +49,7 @@ export function engineCard(r, { onRelabel = null } = {}) {
     h('div', { class: `confidence lv-${level.toLowerCase().replace(/\s+/g, '-')}` },
       h('div', { class: 'confidence-head' }, h('span', { class: 'hint' }, 'Confidence'), h('strong', {}, level)),
       z != null ? chanceCurve(z, up, gapWords(x.diff, x.meanWithout)) : null,
-      reasons.length ? h('div', { class: 'why-chips' }, reasons.map(t => h('span', {}, t))) : null));
+      reasons.length ? h('ul', { class: 'confidence-why' }, reasons.map(t => h('li', {}, t))) : null));
 }
 
 /**

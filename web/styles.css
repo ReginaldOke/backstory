@@ -2572,8 +2572,9 @@ button.prog-name { background: none; border: 0; padding: 0; color: inherit; font
 .chance-dot { fill: var(--c); }
 .chance-word { fill: var(--ink-3); font: 500 10px var(--font); letter-spacing: .04em; }
 .chance-label { fill: var(--c); font: 600 12px var(--font); font-variant-numeric: tabular-nums; }
-.why-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-.why-chips span { font-size: 12.5px; padding: 5px 10px; border-radius: var(--r-pill); background: var(--well); color: var(--ink-2); }
+.confidence-why { margin: 4px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+.confidence-why li { position: relative; padding-left: 15px; font-size: 14px; line-height: 1.35; color: var(--ink-2); }
+.confidence-why li::before { content: ''; position: absolute; left: 3px; top: 0.58em; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .6; }
 
 .note-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; }
 .thin-list { display: flex; flex-direction: column; }
