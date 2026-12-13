@@ -2566,7 +2566,7 @@ button.prog-name { background: none; border: 0; padding: 0; color: inherit; font
 .chance-fill { fill: var(--ink); opacity: .07; }
 .chance-line { fill: none; stroke: var(--ink-3); stroke-width: 1.4; }
 .chance-base { stroke: var(--line); stroke-width: 1; }
-.chance-tail { fill: var(--c); opacity: .7; filter: drop-shadow(0 0 6px var(--c)); }
+.chance-tail { fill: var(--c); opacity: .28; }
 .chance-edge { fill: none; stroke: var(--c); stroke-width: 2.4; stroke-linecap: round; }
 .chance-mark { stroke: var(--c); stroke-width: 2; stroke-linecap: round; }
 .chance-dot { fill: var(--c); }
