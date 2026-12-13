@@ -2557,17 +2557,23 @@ button.prog-name { background: none; border: 0; padding: 0; color: inherit; font
 [data-theme="light"] .lag-cell.on { background: rgba(0, 0, 0, 0.08); }
 .lag-cell.empty strong { color: var(--ink-3); font-weight: 400; }
 .hint.quiet { font-size: 12px; margin: 0; }
-.confidence { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 0.5px solid rgba(255, 255, 255, 0.08); }
-[data-theme="light"] .confidence { border-top-color: rgba(0, 0, 0, 0.08); }
+.finding-lead { margin: 0; color: var(--ink); font-size: 22px; line-height: 1.25; font-weight: 500; letter-spacing: -0.01em; text-wrap: balance; }
+.confidence { display: flex; flex-direction: column; gap: 6px; padding-top: 12px; border-top: 0.5px solid var(--line); }
 .confidence-head { display: flex; justify-content: space-between; align-items: baseline; }
 .confidence-head strong { font-size: 15px; font-weight: 600; }
-.confidence-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
-.confidence-steps i { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.09); transition: background .4s var(--ease-out); }
-[data-theme="light"] .confidence-steps i { background: rgba(0, 0, 0, 0.08); }
-.confidence-steps i.on { background: var(--ink); opacity: .85; }
-.confidence-why { margin: 2px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 5px; }
-.confidence-why li { position: relative; padding-left: 14px; font-size: 13.5px; line-height: 1.35; color: var(--ink-2); }
-.confidence-why li::before { content: ''; position: absolute; left: 2px; top: 0.55em; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .55; }
+.chance { display: block; width: 100%; height: auto; overflow: visible; --c: #f4908a; }
+.chance.down { --c: #74d4c0; }
+.chance-fill { fill: var(--ink); opacity: .07; }
+.chance-line { fill: none; stroke: var(--ink-3); stroke-width: 1.4; }
+.chance-base { stroke: var(--line); stroke-width: 1; }
+.chance-tail { fill: var(--c); opacity: .7; filter: drop-shadow(0 0 6px var(--c)); }
+.chance-edge { fill: none; stroke: var(--c); stroke-width: 2.4; stroke-linecap: round; }
+.chance-mark { stroke: var(--c); stroke-width: 2; stroke-linecap: round; }
+.chance-dot { fill: var(--c); }
+.chance-word { fill: var(--ink-3); font: 500 10px var(--font); letter-spacing: .04em; }
+.chance-label { fill: var(--c); font: 600 12px var(--font); font-variant-numeric: tabular-nums; }
+.why-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.why-chips span { font-size: 12.5px; padding: 5px 10px; border-radius: var(--r-pill); background: var(--well); color: var(--ink-2); }
 
 .note-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; }
 .thin-list { display: flex; flex-direction: column; }

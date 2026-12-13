@@ -126,32 +126,29 @@ export function findingRows(result) {
 }
 
 /**
- * Why a finding isn't surer, in a few plain lines, most telling first, three at most: too few days on one
- * side, too few check-ins overall, chance not yet ruled out, a small gap, and the checks the engine ran
- * (weekends, logged together, lapsed). result: the whole analysis, for how much was tracked and the flares.
+ * Why a finding isn't surer, as a few words each for small chips, most telling first, three at most: too
+ * few days on one side, too few check-ins overall, chance not yet ruled out, a small gap, and what the
+ * engine's checks found (weekends, logged together, lapsed, one flare). result: the whole analysis.
  */
 export function confidenceReasons(r, result) {
   const x = r.headline ?? r.shown;
   if (!x || x.diff == null || r.confidence === 'Strong') return [];
   const out = [];
   const side = Math.min(x.nWith, x.nWithout);
-  const tracked = result.subjects.filter(s => s.p != null && !s.mergedInto).length;
   if (side < 10) {
     const few = x.nWith <= x.nWithout;
     const which = x.type === 'threshold' ? (few ? x.words : x.against === 'less' ? 'with less' : 'on other days')
       : x.type === 'dose' ? (few ? 'in the top third' : 'in the bottom third')
         : r.kind === 'factor' && r.measure !== 'score' ? (few ? 'with it' : 'without it') : `with ${lower(few ? r.up : r.down)}`;
-    out.push(`Needs more data: only ${days(side)} ${which} so far`);
-  } else if (result.dates.length < 60) out.push(`Needs more data: ${days(result.dates.length)} of check-ins so far`);
-  if (Math.abs(x.diff) < 0.5) out.push('The gap is small');
-  else if (r.confidence !== 'Moderate' && side >= 6) out.push(`With ${tracked} things tracked, a gap this size can still turn up by chance`);
+    out.push(`Only ${days(side)} ${which}`);
+  } else if (result.dates.length < 60) out.push(`${days(result.dates.length)} so far`);
+  if (Math.abs(x.diff) < 0.5) out.push('Small gap');
+  else if (r.confidence !== 'Moderate' && side >= 6) out.push('Could still be chance');
   for (const n of r.notes) {
-    if (n.kind === 'weekend' && !n.holds) out.push(`${n.text}, when pain tends to run higher anyway`);
-    if (n.kind === 'colog') out.push(`${n.text}, so it’s hard to tell which matters`);
-    if (n.kind === 'lapse') out.push(n.text);
-    if (n.kind === 'before' && n.item.n < 10 && n.item.k / n.item.n >= 0.8) out.push(result.flares.length === 1 ? 'Only one flare so far' : `Only ${n.item.n} high-pain days so far`);
+    if (n.kind === 'weekend' && !n.holds) out.push(`Mostly ${n.text.replace(/^(Partly the higher pain|Mostly|Often) on /, '')}`);
+    if (n.kind === 'colog') out.push(`Logged with ${n.text.replace(/^.* logged with /, '')}`);
+    if (n.kind === 'lapse') out.push(n.text.replace(/^Mostly logged until (.*), then lapsed$/, 'Not logged since $1'));
+    if (n.kind === 'before' && n.item.n < 10 && n.item.k / n.item.n >= 0.8) out.push(result.flares.length === 1 ? 'One flare so far' : `${n.item.n} high-pain days so far`);
   }
   return out.slice(0, 3);
 }
-/** Notes the reasons already say, so the card doesn't say them twice. */
-export const REASON_NOTES = n => (n.kind === 'weekend' && !n.holds) || n.kind === 'colog' || n.kind === 'lapse';

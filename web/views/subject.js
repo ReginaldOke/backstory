@@ -1,16 +1,16 @@
-// What the pattern engine found for one thing, the same card on every page: a sentence with the numbers,
-// pain on each side as bars, the gap on the day and the two after, a threshold where one stands out, and
-// any notes. Also the page for things that aren't logged items (stress, sleep, exercise, steps, Health).
-import { h, iconButton, toast } from '../lib/ui.js';
+// What the pattern engine found for one thing, the same card on every page: the finding as its title, pain
+// on each side as bars, the gap on the day and the two after, and how sure it is: where the real gap falls
+// on the spread chance alone gives, with a few words on why it isn't surer. Also the page for things that
+// aren't logged items (stress, sleep, exercise, steps, Health).
+import { h, s as svgEl, iconButton, toast } from '../lib/ui.js';
 import * as R from '../lib/repos.js';
 import { addDays, localDate, daysBetween } from '../lib/dates.js';
-import { LAG_WORDS, pts, gapWords, days, sides, subjectSentence, LEVEL, levelSteps, confidenceReasons, REASON_NOTES } from '../lib/engine-words.js';
+import { pts, gapWords, sides, subjectTitle, LEVEL, confidenceReasons } from '../lib/engine-words.js';
 import { engineNow } from '../lib/pattern-list.js';
 import { TrendChart, PALETTES, WARM, COOL } from './chart.js';
 
 const STRIP = ['Same day', 'Next day', '2 days later'];
 const EYEBROW = ['Average pain', 'Pain the next day', 'Pain two days later'];
-const MOVE = { helper: 'Move to helpers', trigger: 'Move to stressors', unsure: 'Move to unsure' };
 
 /** The engine's result for one subject id, or null. */
 export const subjectResult = id => engineNow().subjects.find(s => s.id === id) ?? null;
@@ -34,42 +34,60 @@ export function engineCard(r, { onRelabel = null } = {}) {
     class: `lag-cell${l.lag === x.lag && x.type !== 'threshold' ? ' on' : ''}${l.diff == null || l.confidence === 'Not enough data' ? ' empty' : ''}`, role: 'listitem',
   }, h('span', { class: 'hint' }, STRIP[l.lag]), h('strong', {}, gapWords(l.diff, l.meanWithout)))));
 
-  // A threshold worth a line of its own, when the card isn't already about it
-  const t = r.threshold;
-  const tLine = t && x.type !== 'threshold' && Math.abs(t.diff) >= 0.5 && Math.min(t.nWith, t.nWithout) >= 6
-    ? h('p', { class: 'hint' }, `${cap(t.words)}: ${pts(t.meanWith)}, against ${pts(t.meanWithout)} ${t.against === 'less' ? 'with less' : 'on other days'}${t.lag ? `, ${LAG_WORDS[t.lag]}` : ''}.`) : null;
-
-  // How sure, as three steps filled to its level, and why it isn't higher
+  // The finding itself, where there is one; otherwise just that there isn't one yet
+  const title = r.headline ? subjectTitle(r, r.headline) : 'No clear link with pain yet';
+  const level = LEVEL[r.confidence] ?? (r.confidence === 'Not enough data' ? 'Too early' : 'Unclear');
   const reasons = confidenceReasons(r, engineNow());
-  const steps = levelSteps(r.confidence);
-  const level = LEVEL[r.confidence] ?? (r.confidence === 'Not enough data' ? 'Too early' : 'No clear link');
-  const meter = h('div', { class: 'confidence' },
-    h('div', { class: 'confidence-head' }, h('span', { class: 'hint' }, 'Confidence'), h('strong', {}, level)),
-    h('div', { class: `confidence-steps lv${steps}`, role: 'meter', 'aria-label': `Confidence: ${level}`, 'aria-valuemin': 0, 'aria-valuemax': 3, 'aria-valuenow': steps },
-      [1, 2, 3].map(k => h('i', { class: k <= steps ? 'on' : '' }))),
-    reasons.length ? h('ul', { class: 'confidence-why' }, reasons.map(t => h('li', {}, t))) : null,
-    h('p', { class: 'hint quiet' }, `From ${days(x.nWith + x.nWithout)} compared`));
-
-  const notes = r.notes.filter(n => !(REASON_NOTES(n) && reasons.some(t => t.startsWith(n.text)))).map(n => (n.kind === 'relabel'
-    ? onRelabel ? h('p', { class: 'hint note-row' }, n.text ? h('span', {}, `${n.text} `) : null,
-      h('button', { type: 'button', class: 'btn small glass', onclick: () => onRelabel(n.to) }, MOVE[n.to])) : null
-    : h('p', { class: 'hint' }, `${n.text}.`)));
+  const z = (r.headline ?? r.comps?.find(c => c.type === 'presence' && c.lag === x.lag))?.z;
 
   return h('section', { class: 'card glass stack' },
-    h('p', { class: 'lead story' }, subjectSentence(r, x)),
+    h('h2', { class: 'finding-lead' }, title),
     h('div', { class: 'cmp' }, h('span', { class: 'eyebrow' }, EYEBROW[x.lag]),
       row(a, x.meanWith, `with${same ? ' same' : up ? '' : ' lower'}`),
       row(b, x.meanWithout, 'without')),
     lagStrip,
-    tLine,
-    ...notes,
-    meter);
+    h('div', { class: `confidence lv-${level.toLowerCase().replace(/\s+/g, '-')}` },
+      h('div', { class: 'confidence-head' }, h('span', { class: 'hint' }, 'Confidence'), h('strong', {}, level)),
+      z != null ? chanceCurve(z, up, gapWords(x.diff, x.meanWithout)) : null,
+      reasons.length ? h('div', { class: 'why-chips' }, reasons.map(t => h('span', {}, t))) : null));
+}
+
+/**
+ * Where the real gap falls on the spread chance alone gives: the bell curve of gaps from shuffling the
+ * days (the engine's shuffle test, drawn as the normal curve it settles into), the real one marked, and
+ * the tail beyond it shaded. Far out on the tail, chance rarely does as well; near the middle, often.
+ */
+function chanceCurve(z, up, label) {
+  const W = 300, H = 84, base = 66, top = 14, span = 3.6;
+  const X = v => ((v + span) / (2 * span)) * W;
+  const Y = v => base - Math.exp(-(v * v) / 2) * (base - top);
+  const pts = [];
+  for (let v = -span; v <= span + 1e-9; v += 0.1) pts.push(`${X(v).toFixed(1)},${Y(v).toFixed(1)}`);
+  const at = Math.max(-3.3, Math.min(3.3, z));
+  const tail = (from, to) => {
+    const p = [`M${X(from).toFixed(1)},${base}`];
+    for (let v = from; v <= to + 1e-9; v += 0.05) p.push(`L${X(v).toFixed(1)},${Y(v).toFixed(1)}`);
+    return `${p.join('')}L${X(to).toFixed(1)},${base}Z`;
+  };
+  const far = Math.abs(at);
+  const edge = (from, to) => { const p = []; for (let v = from; v <= to + 1e-9; v += 0.05) p.push(`${X(v).toFixed(1)},${Y(v).toFixed(1)}`); return `M${p.join('L')}`; };
+  const svg = svgEl('svg', { class: `chance ${up ? 'up' : 'down'}`, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `The gap, ${label}, against what chance alone gives` });
+  svg.innerHTML = `
+    <path class="chance-fill" d="M0,${base}L${pts.join('L')}L${W},${base}Z"/>
+    <path class="chance-tail" d="${tail(far, span)}"/><path class="chance-tail" d="${tail(-span, -far)}"/>
+    <path class="chance-line" d="M${pts.join('L')}"/>
+    <path class="chance-edge" d="${edge(far, span)}"/><path class="chance-edge" d="${edge(-span, -far)}"/>
+    <line class="chance-base" x1="0" x2="${W}" y1="${base}" y2="${base}"/>
+    <text class="chance-word" x="${W / 2}" y="${base - 10}" text-anchor="middle">chance</text>
+    <line class="chance-mark" x1="${X(at)}" x2="${X(at)}" y1="${Y(at) - 8}" y2="${base}"/>
+    <circle class="chance-dot" cx="${X(at)}" cy="${base}" r="3.5"/>
+    <text class="chance-label" x="${Math.max(18, Math.min(W - 18, X(at)))}" y="${Math.max(10, Y(at) - 12)}" text-anchor="middle">${label}</text>`;
+  return svg;
 }
 
 /** The relabel note's button: moves a logged item to stressors, helpers or unsure. */
 export const relabel = (id, redraw) => to => { R.factors.save(id, { role: to }); toast('Moved'); redraw?.(); };
 
-const cap = s => s[0].toUpperCase() + s.slice(1);
 const EYEBROWS = { score: 'From your check-ins', derived: 'Exercise', health: 'Apple Health' };
 const SCORE_IDS = { stressScore: 'stress', sleepQuality: 'sleep', dietScore: 'food' };
 

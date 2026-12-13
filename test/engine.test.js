@@ -253,8 +253,8 @@ test('regression: the 46-day export', { skip: !existsSync(FILE) && 'export not p
   assert.ok(words.findingRows(r).every(x => !/may go/.test(x.title)));
   assert.equal(words.confidenceWord(sit.confidence), 'Low confidence');
   const why = words.confidenceReasons(sit, r);
-  assert.ok(why.some(t => /only 6 days over 7 h so far/.test(t)), JSON.stringify(why));
-  assert.ok(why.some(t => /Only one flare so far|high-pain days so far/.test(t)), JSON.stringify(why));
+  assert.ok(why.includes('Only 6 days over 7 h'), JSON.stringify(why));
+  assert.ok(why.includes('One flare so far'), JSON.stringify(why));
   assert.ok(why.length <= 3);
   // Findings by evidence: the tier, then days
   const ns = r.findings.map(f => f.n);
