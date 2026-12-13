@@ -56,6 +56,7 @@ export function sides(r, x = r.shown) {
   if (x?.type === 'threshold') return [cap(x.words), x.against === 'less' ? 'Less' : 'Other days'];
   if (x?.type === 'dose') return ['Top third', 'Bottom third'];
   if (r.kind === 'factor' && r.measure !== 'score') return ['With', 'Without'];
+  if (r.kind === 'health') return ['More', 'Less'];
   return [cap(r.up), cap(r.down)];
 }
 

@@ -30,9 +30,16 @@ export function engineCard(r, { onRelabel = null } = {}) {
     h('strong', {}, pts(v)));
 
   // The gap at each delay, the one drawn above picked out
-  const lagStrip = h('div', { class: 'lag-strip', role: 'list' }, r.lags.map(l => h('div', {
-    class: `lag-cell${l.lag === x.lag && x.type !== 'threshold' ? ' on' : ''}${l.diff == null || l.confidence === 'Not enough data' ? ' empty' : ''}`, role: 'listitem',
-  }, h('span', { class: 'hint' }, STRIP[l.lag]), h('strong', {}, gapWords(l.diff, l.meanWithout)))));
+  // Each tinted by which way it goes, teal for less pain and coral for more, stronger the bigger the gap
+  const lagStrip = h('div', { class: 'lag-strip', role: 'list' }, r.lags.map(l => {
+    const empty = l.diff == null || l.confidence === 'Not enough data';
+    const share = empty ? 0 : Math.abs(l.diff) / Math.max(1, l.meanWithout ?? 1);
+    const dir = share < 0.04 ? '' : l.diff > 0 ? ' up' : ' down';
+    const t = dir ? Math.min(1, share * 2.6).toFixed(2) : null;
+    return h('div', {
+      class: `lag-cell${dir}${l.lag === x.lag && x.type !== 'threshold' ? ' on' : ''}${empty ? ' empty' : ''}`, role: 'listitem', style: t ? `--t:${t}` : null,
+    }, h('span', { class: 'hint' }, STRIP[l.lag]), h('strong', {}, gapWords(l.diff, l.meanWithout)));
+  }));
 
   // The finding itself, where there is one; otherwise just that there isn't one yet
   const title = r.headline ? subjectTitle(r, r.headline) : 'No clear link with pain yet';

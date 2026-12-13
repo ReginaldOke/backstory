@@ -17,6 +17,7 @@ import { meaningfulChanges } from '../lib/routine-changes.js';
 import { painByDate, derivedSplits } from '../lib/analysis.js';
 import { addDays, localDate, daysBetween, parseDate } from '../lib/dates.js';
 import { fmtAmount } from '../lib/labels.js';
+import { confidenceWord } from '../lib/engine-words.js';
 import { TrendChart, PALETTES, WARM, COOL } from './chart.js';
 
 const lower = n => (/^[A-Z][a-z]/.test(n) ? n[0].toLowerCase() + n.slice(1) : n);
@@ -253,7 +254,7 @@ function pairPage(aId, bId, data, today) {
         [`${A} only`, c.means.aOnly, 'without'],
         [`${B} only`, c.means.bOnly, 'without'],
         ['Neither', c.means.neither, 'without'],
-      ]), `${c.confidence} · ${c.cells.both} ${c.cells.both === 1 ? 'day' : 'days'} with both`),
+      ]), `${confidenceWord(c.confidence)} · ${c.cells.both} ${c.cells.both === 1 ? 'day' : 'days'} with both`),
       chartCard('Last two weeks', chart(data, dates, [line(a, 0), line(b, 1)], spots.at(-1) ?? dates.length - 1, { spot: spots.length ? { days: spots, label: 'Both' } : null })),
     ],
   };

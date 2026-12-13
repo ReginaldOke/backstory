@@ -20,9 +20,17 @@ export function PatternsView() {
       h('h2', {}, 'No clear link yet'),
       h('div', { class: 'unclear-list' }, result.unclear.map(unclearRow))) : null,
     thin.length ? h('section', { class: 'card glass' },
-      h('h2', {}, 'Not enough days yet'),
+      h('h2', {}, 'Nothing to compare yet'),
       h('div', { class: 'thin-list' }, thin.map(r => h('a', { href: r.href },
-        h('span', {}, r.name), h('span', { class: 'hint' }, days(r.n)))))) : null);
+        h('span', {}, r.name), h('span', { class: 'hint' }, thinWhy(r)))))) : null);
+}
+
+/** Why there's nothing to compare yet: too few days, the same every time, or there nearly every day. */
+function thinWhy(r) {
+  if (r.n < 6) return days(r.n);
+  if (r.measure === 'score' && r.split == null) return 'Always the same';
+  if (r.lags[0].nWithout < 6) return 'Nearly every day';
+  return days(r.n);
 }
 
 /** "Long sitting   +6% · 2 days later" with its days and notes under it. */

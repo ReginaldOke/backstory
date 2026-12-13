@@ -2555,6 +2555,13 @@ button.prog-name { background: none; border: 0; padding: 0; color: inherit; font
 .lag-cell strong { font-weight: 500; font-variant-numeric: tabular-nums; font-size: 15px; }
 .lag-cell.on { background: rgba(255, 255, 255, 0.1); }
 [data-theme="light"] .lag-cell.on { background: rgba(0, 0, 0, 0.08); }
+.lag-cell.up, .lag-cell.down { --c: 244, 144, 138; background: rgba(var(--c), calc(var(--t) * 0.16)); box-shadow: inset 0 0 0 0.5px rgba(var(--c), calc(var(--t) * 0.22)); }
+.lag-cell.down { --c: 116, 212, 192; }
+.lag-cell.up.on, .lag-cell.down.on { background: rgba(var(--c), calc(0.08 + var(--t) * 0.2)); box-shadow: inset 0 0 0 1px rgba(var(--c), calc(0.2 + var(--t) * 0.3)); }
+.lag-cell.up strong { color: #f4908a; }
+.lag-cell.down strong { color: #74d4c0; }
+[data-theme="light"] .lag-cell.up strong { color: #c9584a; }
+[data-theme="light"] .lag-cell.down strong { color: #2f9a86; }
 .lag-cell.empty strong { color: var(--ink-3); font-weight: 400; }
 .hint.quiet { font-size: 12px; margin: 0; }
 .finding-lead { margin: 0; color: var(--ink); font-size: 22px; line-height: 1.25; font-weight: 500; letter-spacing: -0.01em; text-wrap: balance; }
