@@ -2560,18 +2560,16 @@ button.prog-name { background: none; border: 0; padding: 0; color: inherit; font
 .finding-lead { margin: 0; color: var(--ink); font-size: 22px; line-height: 1.25; font-weight: 500; letter-spacing: -0.01em; text-wrap: balance; }
 .confidence { display: flex; flex-direction: column; gap: 6px; padding-top: 12px; border-top: 0.5px solid var(--line); }
 .confidence-head { display: flex; justify-content: space-between; align-items: baseline; }
+.confidence-head h2 { margin: 0; }
 .confidence-head strong { font-size: 15px; font-weight: 600; }
 .chance { display: block; width: 100%; height: auto; overflow: visible; --c: #f4908a; }
 .chance.down { --c: #74d4c0; }
-.chance-fill { fill: var(--ink); opacity: .07; }
-.chance-line { fill: none; stroke: var(--ink-3); stroke-width: 1.4; }
+.chance-line { fill: none; stroke: var(--c); stroke-width: 1.4; opacity: .7; }
+.chance-edge { fill: none; stroke: var(--c); stroke-width: 2.4; stroke-linecap: round; }
 .chance-base { stroke: var(--line); stroke-width: 1; }
-.chance-tail { opacity: 1; }
-.chance .g-grey { stop-color: var(--ink-3); }
-.chance .g-c { stop-color: var(--c); }
-.chance .g-clear { stop-color: var(--c); stop-opacity: 0; }
-.chance .g-c-soft { stop-color: var(--c); stop-opacity: .32; }
-.chance-edge { fill: none; stroke-width: 2.4; stroke-linecap: round; }
+.chance .g-white { stop-color: #fff; stop-opacity: .14; }
+[data-theme="light"] .chance .g-white { stop-color: #fff; stop-opacity: .95; }
+.chance .g-c-soft { stop-color: var(--c); stop-opacity: .45; }
 .chance-mark { stroke: var(--c); stroke-width: 2; stroke-linecap: round; }
 .chance-dot { fill: var(--c); }
 .chance-in { fill: var(--ink-3); font: 500 11px var(--font); letter-spacing: .06em; opacity: .9; }

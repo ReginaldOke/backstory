@@ -49,7 +49,7 @@ export function engineCard(r, { onRelabel = null } = {}) {
       row(b, x.meanWithout, 'without')),
     lagStrip,
     h('div', { class: `confidence lv-${level.toLowerCase().replace(/\s+/g, '-')}` },
-      h('div', { class: 'confidence-head' }, h('span', { class: 'hint' }, 'Confidence'), h('strong', {}, level)),
+      h('div', { class: 'confidence-head' }, h('h2', {}, 'Confidence'), h('strong', {}, level)),
       q != null ? chanceCurve(zOfP(q), up, gapWords(x.diff, x.meanWithout)) : null,
       reasons.length ? h('ul', { class: 'confidence-why' }, reasons.map(t => h('li', {}, t))) : null));
 }
@@ -67,18 +67,19 @@ function chanceCurve(z, up, label) {
   const line = (from, to) => { const p = []; for (let v = from; v <= to + 1e-9; v += 0.05) p.push(`${X(v).toFixed(1)},${Y(v).toFixed(1)}`); return p; };
   const all = line(0, span), lit = line(0, Math.max(at, 0.06));
   const svg = svgEl('svg', { class: `chance ${up ? 'up' : 'down'}`, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `The gap, ${label}, against what chance alone gives` });
-  // Grey where chance sits, warming to the finding's colour at the marker; the fill fades in from clear
-  const id = `ch${++curveIds}`, x1 = X(0), x2 = Math.max(X(at), X(0.3));
+  // The area shades from white where chance sits to the finding's colour; the line is that colour all
+  // along, drawn heavier up to the marker
+  const id = `ch${++curveIds}`;
+  // The word sits in the big area, clear of the marker
+  const inAt = at >= 1 ? Math.min(0.62, at - 0.55) : at <= 0.15 ? 0.75 : at + 0.65;
   svg.innerHTML = `
     <defs>
-      <linearGradient id="${id}s" gradientUnits="userSpaceOnUse" x1="${x1}" x2="${x2}" y1="0" y2="0"><stop offset="0" class="g-grey"/><stop offset="1" class="g-c"/></linearGradient>
-      <linearGradient id="${id}f" gradientUnits="userSpaceOnUse" x1="${x1}" x2="${x2}" y1="0" y2="0"><stop offset="0" class="g-clear"/><stop offset="1" class="g-c-soft"/></linearGradient>
+      <linearGradient id="${id}f" gradientUnits="userSpaceOnUse" x1="${X(0)}" x2="${X(span)}" y1="0" y2="0"><stop offset="0" class="g-white"/><stop offset="1" class="g-c-soft"/></linearGradient>
     </defs>
-    <path class="chance-fill" d="M${X(0)},${base}L${all.join('L')}L${X(span)},${base}Z"/>
-    <path class="chance-tail" fill="url(#${id}f)" d="M${X(0)},${base}L${lit.join('L')}L${X(Math.max(at, 0.06))},${base}Z"/>
+    <path fill="url(#${id}f)" d="M${X(0)},${base}L${all.join('L')}L${X(span)},${base}Z"/>
     <path class="chance-line" d="M${all.join('L')}"/>
-    <path class="chance-edge" stroke="url(#${id}s)" d="M${lit.join('L')}"/>
-    <text class="chance-in" x="${X(0.75)}" y="${base - 12}" text-anchor="middle">chance</text>
+    <path class="chance-edge" d="M${lit.join('L')}"/>
+    <text class="chance-in" x="${X(inAt)}" y="${base - 9}" text-anchor="middle">chance</text>
     <line class="chance-base" x1="0" x2="${W}" y1="${base}" y2="${base}"/>
     <text class="chance-word" x="${X(0) + 4}" y="${base + 14}">Low confidence</text>
     <text class="chance-word" x="${X(span)}" y="${base + 14}" text-anchor="end">High confidence</text>
