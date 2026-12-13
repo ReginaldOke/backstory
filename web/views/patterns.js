@@ -15,7 +15,8 @@ export function PatternsView() {
   return h('div', { class: 'view patterns-page' },
     h('header', { class: 'top-bar' }, iconButton('‹', 'Back', () => history.back()), h('span', { class: 'eyebrow' }, 'Patterns'), h('span')),
     h('section', { class: 'card glass findings' },
-      list.length ? list.map(x => (x.notes?.length ? findingRow({ ...x, meta: [x.meta, ...x.notes].join(' · ') }) : findingRow(x))) : h('p', { class: 'muted' }, 'Nothing stands out yet.')),
+      // Notes such as weekends or lapses live on each finding's page, so these rows stay one short line
+      list.length ? list.map(findingRow) : h('p', { class: 'muted' }, 'Nothing stands out yet.')),
     result.unclear.length ? h('section', { class: 'card glass' },
       h('h2', {}, 'No clear link yet'),
       h('div', { class: 'unclear-list' }, result.unclear.map(unclearRow))) : null,
@@ -33,11 +34,11 @@ function thinWhy(r) {
   return days(r.n);
 }
 
-/** "Long sitting   +6% · 2 days later" with its days and notes under it. */
+/** "Long sitting   +0.6 · 2 days later" with its days and one note under it. */
 function unclearRow(r) {
   const x = r.shown;
   const when = x.type === 'threshold' ? x.words : LAG_WORDS[x.lag];
-  const notes = noteClauses(r);
+  const notes = noteClauses(r).slice(0, 1);
   return h('a', { class: 'unclear-row', href: r.href },
     h('span', { class: 'grow' }, h('span', {}, rowName(r)),
       h('small', { class: 'hint block' }, [days(r.n), ...notes].map((t, i) => (i ? t : cap(t))).join(' · '))),

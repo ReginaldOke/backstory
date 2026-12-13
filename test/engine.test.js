@@ -296,9 +296,11 @@ test('every screen draws the same numbers: list rows, the card and the words com
   const c = { a: { name: 'Long sitting' }, b: { name: 'Yoga' }, means: { both: 2.9, aOnly: 3.3, bOnly: 2.7, neither: 2.1 }, extra: -1.2, confidence: 'Strong', cells: { both: 9 } };
   assert.deepEqual(pairSides(c).slice(0, 2), ['Long sitting', 'Yoga']);
   assert.equal(pairTitle(c), 'Long sitting goes with less pain on days with yoga');
-  // Gaps as a share of the other side, in points where that side is under 1
-  const { gapWords } = await import('../web/lib/engine-words.js');
-  assert.equal(gapWords(-1.2, 5.5), '−22%');
-  assert.equal(gapWords(0.6, 2.1), '+29%');
+  // Gaps in points on the 0 to 10 scale, never percentages; a threshold's other side in words
+  const { gapWords, below } = await import('../web/lib/engine-words.js');
+  assert.equal(gapWords(-1.2, 5.5), '−1.2');
+  assert.equal(gapWords(0.6, 2.1), '+0.6');
   assert.equal(gapWords(0.4, 0.5), '+0.4');
+  assert.equal(below('over 7 h'), 'Up to 7 h');
+  assert.equal(below('3 or more'), 'Under 3');
 });

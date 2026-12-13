@@ -1,7 +1,7 @@
 // The engine's results in words, one template per kind of finding, so every screen says the same thing.
 // Findings are said plainly ("goes with"); how sure each is sits beside it as a confidence level, High,
-// Moderate or Low, with the reasons it isn't higher. Weak results never make a claim. Gaps read as a share of the other side's pain ("+27%"), or in points where
-// that side is under 1 and a share would run away. Pure, tested in test/engine.test.js.
+// Moderate or Low, with the reasons it isn't higher. Weak results never make a claim. Gaps read in points
+// on the 0 to 10 scale ("+0.6"), never as percentages, which make small gaps on low pain look large. Pure, tested in test/engine.test.js.
 
 export const LAG_WORDS = ['same day', 'next day', 'two days later'];
 const LAG_TAIL = ['', ' the next day', ' two days later'];
@@ -19,24 +19,19 @@ export const LEVEL = { Strong: 'High', Moderate: 'Moderate', 'Worth watching': '
 export const levelSteps = c => ({ Strong: 3, Moderate: 2, 'Worth watching': 1 })[c] ?? 0;
 /** The label: "High confidence", "Low confidence", "No clear link", "Not enough data yet". */
 export const confidenceWord = c => (LEVEL[c] ? `${LEVEL[c]} confidence` : c === 'Not enough data' ? 'Not enough data yet' : 'No clear link');
-/** A gap as a share of the pain it's measured against: "+27%", "−40%"; in points ("+0.6") where that's under 1. */
-export function gapWords(diff, base) {
-  if (diff == null) return '–';
-  if (base == null || base < 1) return signed(diff);
-  const v = Math.round((diff / base) * 100);
-  return `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}%`;
-}
+/** A gap in points: "+0.6", "−0.9". base is kept for callers; a share of low pain overstates small gaps. */
+export const gapWords = (diff, base) => signed(diff);
 /** A comparison's gap: gapWords on its own two sides. */
 export const gap = x => gapWords(x?.diff, x?.meanWithout);
 
 /** The row name, saying which way: "Long sitting", "Better sleep", "More steps"; Health values by name. */
 export const rowName = r => ((r.kind === 'factor' && r.measure !== 'score') || r.kind === 'health' ? r.name : r.up);
 
-/** What the gap is about, as a phrase: "over 7 h of long sitting", "drinking 3 or more times", "better sleep". */
+/** What the gap is about, as a phrase: "long sitting over 7 h", "drinking 3 or more times", "better sleep". */
 export function about(r, x = r.shown) {
   const name = lower(r.name);
   if (x?.type === 'threshold') {
-    if (r.kind === 'factor' && r.unit === 'minutes') return `${x.words} of ${name}`;
+    if (r.kind === 'factor' && r.unit === 'minutes') return `${name} ${x.words}`;
     if (r.kind === 'factor' && r.measure === 'amount') return `${name} ${x.words} ${r.subject?.unitWord && r.subject.unitWord !== '×' ? r.subject.unitWord : 'times'}`;
     if (r.unit === 'score') return `${name} at ${x.words}`;
     return `${name} ${x.words}`.replace(/steps (over [\d,]+) steps/, 'steps $1');
@@ -45,15 +40,18 @@ export function about(r, x = r.shown) {
   return r.kind === 'factor' && r.measure !== 'score' ? name : lower(r.up);
 }
 
-/** A finding's title: "Driving goes with less pain the next day", "Over 7 h of long sitting goes with more pain". */
+/** A finding's title: "Driving goes with less pain the next day", "Long sitting over 7 h goes with more pain". */
 export function subjectTitle(r, x = r.headline ?? r.shown) {
   if (!x || x.diff == null) return null;
   return `${cap(about(r, x))} ${verb(x.confidence)} ${x.diff > 0 ? 'more' : 'less'} pain${LAG_TAIL[x.lag] ?? ''}`;
 }
 
+/** The other side of a threshold, in words: "over 7 h" → "Up to 7 h", "3 or more" → "Under 3". */
+export const below = w => (/^over /.test(w) ? `Up to ${w.slice(5)}` : / or more$/.test(w) ? `Under ${w.replace(/ or more$/, '')}` : 'Less');
+
 /** The two sides being compared, in words, for bars and sentences: ["Over 7 h", "Less"] etc. */
 export function sides(r, x = r.shown) {
-  if (x?.type === 'threshold') return [cap(x.words), x.against === 'less' ? 'Less' : 'Other days'];
+  if (x?.type === 'threshold') return [cap(x.words), x.against === 'less' ? below(x.words) : 'Other days'];
   if (x?.type === 'dose') return ['Top third', 'Bottom third'];
   if (r.kind === 'factor' && r.measure !== 'score') return ['With', 'Without'];
   if (r.kind === 'health') return ['More', 'Less'];

@@ -31,7 +31,8 @@ export function engineCard(r, { onRelabel = null } = {}) {
 
   // The gap at each delay, the one drawn above picked out
   // Each tinted by which way it goes, teal for less pain and coral for more, stronger the bigger the gap
-  const lagStrip = h('div', { class: 'lag-strip', role: 'list' }, r.lags.map(l => {
+  // Left out for a threshold, whose gap is a different comparison from the any-against-none one here
+  const lagStrip = x.type === 'threshold' ? null : h('div', { class: 'lag-strip', role: 'list' }, r.lags.map(l => {
     const empty = l.diff == null || l.confidence === 'Not enough data';
     const share = empty ? 0 : Math.abs(l.diff) / Math.max(1, l.meanWithout ?? 1);
     const dir = share < 0.04 ? '' : l.diff > 0 ? ' up' : ' down';

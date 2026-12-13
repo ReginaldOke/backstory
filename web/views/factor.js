@@ -4,7 +4,7 @@ import * as R from '../lib/repos.js';
 import { ROLE_OPTIONS, ROLE_LABEL, ROLE_ICON, MEASURE_OPTIONS, fmtAmount } from '../lib/labels.js';
 import { analyseFactor, factorStory } from '../lib/analysis.js';
 import { engineCard, subjectResult, relabel } from './subject.js';
-import { markPatternSeen } from '../lib/pattern-list.js';
+import { markPatternSeen, engineNow } from '../lib/pattern-list.js';
 import { dayLabel, addDays, localDate } from '../lib/dates.js';
 import { SelectCard } from './controls.js';
 import { TrendChart, PALETTES } from './chart.js';
@@ -62,7 +62,7 @@ export function FactorDetailView(ctx) {
   const data = R.snapshot();
   const story = factorStory(f, data);
   const a = analyseFactor(f, data);
-  const dose = a.dose.filter(b => b.n);
+  const dose = (engineDose(subjectResult(f.id)) ?? a.dose).filter(b => b.n);
   const logged = R.factors.logs(f.id);
   const recent = logged.filter(l => l.date >= addDays(localDate(), -13));
   const amounts = recent.filter(l => l.value > 0).map(l => Number(l.value));
@@ -90,10 +90,10 @@ export function FactorDetailView(ctx) {
     dose.length >= 3 && dose.filter(b => b.label !== 'None').every(b => b.n >= 2) ? h('section', { class: 'card glass' },
       h('h2', {}, 'By amount'),
       h('div', { class: 'dose' }, dose.map(b => h('div', { class: 'dose-col' },
-        h('div', { class: 'dose-bar' }, h('i', { style: `height:${b.meanPain * 10}%` })),
+        h('div', { class: 'dose-bar' }, h('i', { style: `height:${(b.meanPain / doseTop(dose)) * 100}%` })),
         h('strong', {}, b.meanPain.toFixed(1)),
         h('span', { class: 'hint' }, b.label === 'None' ? 'None' : doseRange(f, b)), h('span', { class: 'hint' }, `${b.n} ${b.n === 1 ? 'day' : 'days'}`)))),
-      h('p', { class: 'hint' }, 'Average pain for each amount.')) : null,
+    ) : null,
 
     h('section', { class: 'card glass stats-grid' },
       miniStat(`${a.consistency.done}/${a.consistency.days}`, 'days in the last 2 weeks'),
@@ -135,8 +135,33 @@ function dayChart(f, st) {
   return wrap;
 }
 
+/**
+ * By amount, split where the engine's finding splits: none, the lower and upper half of up to the cut, and
+ * over it, so the last column is the same days and pain as "Over 7 h" above. Null without such a finding.
+ */
+function engineDose(r) {
+  const x = r?.shown;
+  if (x?.type !== 'threshold' || x.against !== 'less') return null;
+  const { dates, pain } = engineNow();
+  const rows = dates.map(d => ({ a: r.subject.value(d) ?? 0, p: pain.get(addDays(d, x.lag)) })).filter(o => o.p != null);
+  const under = rows.filter(o => o.a > 0 && o.a <= x.cut).map(o => o.a).sort((m, n) => m - n);
+  if (under.length < 4) return null;
+  const mid = under[Math.floor(under.length / 2)];
+  const col = (label, test, min, max) => { const ps = rows.filter(o => test(o.a)).map(o => o.p); return { label, min, max, n: ps.length, meanPain: ps.length ? ps.reduce((m, n) => m + n, 0) / ps.length : null }; };
+  return [
+    col('None', v => v === 0),
+    col('Low', v => v > 0 && v < mid, null, mid),
+    col('Medium', v => v >= mid && v <= x.cut, mid, x.cut),
+    { ...col('High', v => v > x.cut, x.cut), over: true },
+  ];
+}
+
+/** The top of the By amount scale: 5, or the highest average rounded up, so low pain still reads. */
+const doseTop = dose => Math.max(5, Math.ceil(Math.max(...dose.map(b => b.meanPain ?? 0))));
+
 function doseRange(f, b) {
   const fmt = v => fmtAmount(f, Math.round(v));
+  if (b.over) return `Over ${fmt(b.min)}`;
   return b.max == null ? `${fmt(b.min)}+` : b.min == null ? `Under ${fmt(b.max)}` : `${fmt(b.min)}–${fmt(b.max)}`;
 }
 

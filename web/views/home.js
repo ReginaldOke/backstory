@@ -7,7 +7,7 @@ import { HEALTH_IMPORT } from '../lib/health.js';
 import { HEALTH_LINES } from '../lib/health-days.js';
 import { notificationStatus, onBanners, dismiss, countVisit } from '../lib/notify.js';
 import { isNative, notificationPermission, requestNotes } from '../lib/native.js';
-import { quickSummary, trendFindings, painLink } from '../lib/analysis.js';
+import { quickSummary, trendFindings, painLink, flareEpisodes } from '../lib/analysis.js';
 import { careNotice } from '../lib/care.js';
 import { localDate, addDays, daysBetween, fmtTime, minutesSince, parseDate } from '../lib/dates.js';
 import { fmtAmount, reminderOn, everyWords } from '../lib/labels.js';
@@ -779,8 +779,8 @@ function progressCard(today) {
     if (xs.length) slices.push(avgOf(xs));
   }
 
-  const flares = R.flares.all();
-  const lastFlare = flares.length ? localDate(new Date(flares[0].timestamp)) : null;
+  // Flare-ups as everywhere else: check-ins at 5 or more, days in a row as one, plus any logged on their own
+  const lastFlare = flareEpisodes(R.checkins.all(), R.flares.all()).at(-1)?.end ?? null;
   const calm = daysBetween(lastFlare && lastFlare > start ? lastFlare : start, today);
   const sessions = R.snapshot().routineCompletions.filter(c => c.completed).reduce((n, c) => n + (c.times ?? 1), 0);
   const same = Math.abs(delta) < 0.1;
