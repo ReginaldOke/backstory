@@ -2574,6 +2574,7 @@ button.prog-name { background: none; border: 0; padding: 0; color: inherit; font
 .chance-edge { fill: none; stroke-width: 2.4; stroke-linecap: round; }
 .chance-mark { stroke: var(--c); stroke-width: 2; stroke-linecap: round; }
 .chance-dot { fill: var(--c); }
+.chance-in { fill: var(--ink-3); font: 500 11px var(--font); letter-spacing: .06em; opacity: .9; }
 .chance-word { fill: var(--ink-3); font: 500 10px var(--font); letter-spacing: .04em; }
 .chance-label { fill: var(--c); font: 600 12px var(--font); font-variant-numeric: tabular-nums; }
 .confidence-why { margin: 4px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }

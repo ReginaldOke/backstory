@@ -78,6 +78,7 @@ function chanceCurve(z, up, label) {
     <path class="chance-tail" fill="url(#${id}f)" d="M${X(0)},${base}L${lit.join('L')}L${X(Math.max(at, 0.06))},${base}Z"/>
     <path class="chance-line" d="M${all.join('L')}"/>
     <path class="chance-edge" stroke="url(#${id}s)" d="M${lit.join('L')}"/>
+    <text class="chance-in" x="${X(0.75)}" y="${base - 12}" text-anchor="middle">chance</text>
     <line class="chance-base" x1="0" x2="${W}" y1="${base}" y2="${base}"/>
     <text class="chance-word" x="${X(0) + 4}" y="${base + 14}">Low confidence</text>
     <text class="chance-word" x="${X(span)}" y="${base + 14}" text-anchor="end">High confidence</text>
