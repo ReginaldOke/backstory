@@ -231,8 +231,12 @@ export async function shareOrDownload(filename, text, mime) {
   // In the iPhone app: write the file, then iOS's own share sheet (a browser download does nothing there)
   const Cap = globalThis.Capacitor;
   if (Cap?.isNativePlatform?.()) {
-    const { uri } = await Cap.registerPlugin('Filesystem').writeFile({ path: filename, data: text, directory: 'CACHE', encoding: 'utf8' });
-    try { await Cap.registerPlugin('Share').share({ title: filename, files: [uri] }); } catch (e) { if (!/cancel/i.test(e?.message ?? '')) throw e; }
+    // Text is written as it is; bytes (a PDF) as base64. The copy in the cache goes once the share sheet closes.
+    const fs = Cap.registerPlugin('Filesystem');
+    const binary = text instanceof Uint8Array;
+    const data = binary ? btoa(Array.from(text, b => String.fromCharCode(b)).join('')) : text;
+    const { uri } = await fs.writeFile({ path: filename, data, directory: 'CACHE', ...(binary ? {} : { encoding: 'utf8' }) });
+    try { await Cap.registerPlugin('Share').share({ title: filename, files: [uri] }); } catch (e) { if (!/cancel/i.test(e?.message ?? '')) throw e; } finally { if (binary) fs.deleteFile({ path: filename, directory: 'CACHE' }).catch(() => {}); }
     return;
   }
   const file = new File([text], filename, { type: mime });

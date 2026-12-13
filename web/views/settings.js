@@ -8,6 +8,7 @@ import { readHealthExport } from '../lib/health.js';
 import { REGIONS } from '../lib/regions.js';
 import { localDate } from '../lib/dates.js';
 import { healthSwitch } from './controls.js';
+import { openClinicianSheet } from './clinician.js';
 import { openReminderSheet, hoursSummary } from './reminder-sheet.js';
 import { HEALTH_IMPORT } from '../lib/health.js';
 import { themeSetting, setTheme } from '../lib/theme.js';
@@ -74,9 +75,32 @@ function dataSection() {
     h('div', { class: 'row' }, from, h('span', { class: 'hint' }, 'to'), to),
     health?.row,
     h('div', { class: 'row data-actions' },
-      h('button', { type: 'button', class: 'btn glass', onclick: () => shareOrDownload(`back-story-${from.value}-to-${to.value}.json`, JSON.stringify(exportData(), null, 2), 'application/json') }, 'Export'),
+      exportButton(() => shareOrDownload(`back-story-${from.value}-to-${to.value}.json`, JSON.stringify(exportData(), null, 2), 'application/json')),
       h('button', { type: 'button', class: 'btn glass', onclick: openImportSheet }, 'Import')),
     h('button', { type: 'button', class: 'btn danger', onclick: () => openWipeSheet(exportAll) }, 'Delete all data'));
+}
+
+/** Export, opening a small menu: the raw data as a file, or a PDF summary for a physio or doctor. */
+function exportButton(raw) {
+  const wrap = h('div', { class: 'export-wrap' });
+  let menu = null;
+  const shut = () => { menu?.remove(); menu = null; btn.setAttribute('aria-expanded', 'false'); removeEventListener('pointerdown', outside, true); };
+  const outside = e => { if (!wrap.contains(e.target)) shut(); };
+  const pick = go => () => { shut(); go(); };
+  const btn = h('button', {
+    type: 'button', class: 'btn glass', 'aria-haspopup': 'menu', 'aria-expanded': 'false',
+    onclick: () => {
+      if (menu) return shut();
+      menu = h('div', { class: 'export-menu', role: 'menu' },
+        h('button', { type: 'button', role: 'menuitem', onclick: pick(raw) }, 'Raw data'),
+        h('button', { type: 'button', role: 'menuitem', onclick: pick(openClinicianSheet) }, 'PDF summary'));
+      wrap.append(menu);
+      btn.setAttribute('aria-expanded', 'true');
+      addEventListener('pointerdown', outside, true);
+    },
+  }, 'Export');
+  wrap.append(btn);
+  return wrap;
 }
 
 /**
