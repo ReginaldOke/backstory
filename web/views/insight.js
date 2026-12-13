@@ -12,7 +12,7 @@ import { h, iconButton } from '../lib/ui.js';
 import * as R from '../lib/repos.js';
 import { explainLag, explainCombo, subjectById, subjectPhrase, amountsOf, LATER } from '../lib/insights.js';
 import { flareRunUp, routineShifts, weeklyPatterns, changeShifts, monthTrend, weekdayPattern, sameDayPatterns } from '../lib/patterns.js';
-import { markPatternSeen, WEEKDAYS } from '../lib/pattern-list.js';
+import { markPatternSeen, WEEKDAYS, engineNow } from '../lib/pattern-list.js';
 import { meaningfulChanges } from '../lib/routine-changes.js';
 import { painByDate, derivedSplits } from '../lib/analysis.js';
 import { addDays, localDate, daysBetween, parseDate } from '../lib/dates.js';
@@ -21,15 +21,16 @@ import { TrendChart, PALETTES, WARM, COOL } from './chart.js';
 
 const lower = n => (/^[A-Z][a-z]/.test(n) ? n[0].toLowerCase() + n.slice(1) : n);
 const pts = v => v.toFixed(1);
-// A routine's change as a share of the pain before it: "30%"
-const pct = x => `${Math.round((Math.abs(x.delta) / Math.max(x.before, 0.1)) * 100)}%`;
+// A change in points: "0.6 points"
+const pct = x => `${pts(Math.abs(x.delta))} points`;
 const dayTitle = d => parseDate(d).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
 const longDay = d => parseDate(d).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
 
 export function InsightView(ctx) {
   const [kind, ...ids] = ctx.args[0].split('.');
   const data = R.snapshot(), today = localDate(), factors = R.factors.all();
-  const page = kind === 'lag' ? lagPage(subjectById(ids[0], factors), Number(ids[1]), data, today)
+  const page = kind === 'pair' ? pairPage(ids[0], ids[1], data, today)
+    : kind === 'lag' ? lagPage(subjectById(ids[0], factors), Number(ids[1]), data, today)
     : kind === 'combo' ? comboPage(subjectById(ids[0], factors), subjectById(ids[1], factors), data, today)
       : kind === 'flare' ? flarePage(data, factors, today)
         : kind === 'trend' ? trendPage(ids[0], data, today)
@@ -56,6 +57,8 @@ function storyCard(sentence, eyebrow, rows) {
         h('span', { class: 'cmp-track' }, h('i', { class: cls, style: `--w:${Math.max(0, Math.min(10, v)) * 10}%` })),
         h('strong', {}, shown ?? pts(v))))));
 }
+/** A card with a quiet last line: how sure, and how many days it rests on. */
+const withMeta = (card, text) => { card.append(h('p', { class: 'hint quiet' }, text)); return card; };
 const chartCard = (title, chart) => h('section', { class: 'card glass' }, h('h2', {}, title), chart);
 
 /** A line for a logged item or a check-in score: its colour, its values (0 to 1) by date, and how it reads. */
@@ -217,6 +220,41 @@ function comboPage(a, b, data, today) {
         ['Neither', x.means.neither, 'without'],
       ]),
       chartCard('Last two weeks', chart(data, dates, [lineFor(a, data, dates, 0), lineFor(b, data, dates, 1)], both.at(-1) ?? dates.length - 1, { spot: both.length ? { days: both, label: 'Both' } : null })),
+    ],
+  };
+}
+
+/** Two things together, as the pattern engine found them: the four averages, then the days with both. */
+function pairPage(aId, bId, data, today) {
+  const result = engineNow(data, R.factors.all(), today);
+  const c = result.combos.find(x => x.a.id === aId && x.b.id === bId);
+  const a = result.subjects.find(x => x.id === aId), b = result.subjects.find(x => x.id === bId);
+  if (!c || !a || !b) return null;
+  const up = c.extra > 0;
+  const on = r => d => (r.measure === 'score' ? r.subject.value(d) > r.split : r.subject.value(d) > 0);
+  const both = result.dates.filter(d => on(a)(d) && on(b)(d));
+  const last = both.at(-1);
+  const recent = both.filter(d => daysBetween(d, today) < 14).length;
+  const end = recent >= 2 || !last ? today : [addDays(last, 3), today].sort()[0];
+  const dates = daysFrom(addDays(end, -13), 14);
+  const line = (r, k) => {
+    const vals = dates.map(d => r.subject.value(d)), max = r.unit === 'score' ? 10 : Math.max(1, ...vals.filter(v => v != null));
+    return { key: r.id, label: r.name, palette: r.role === 'helper' ? COOL[(k + 1) % COOL.length] : WARM[(k + 3) % WARM.length],
+      values: vals.map(v => (v == null ? null : r.measure === 'yesno' ? (v ? 0.6 : 0.05) : 0.05 + (v / max) * 0.85)), format: i => (vals[i] == null ? '–' : r.subject.fmt(vals[i])) };
+  };
+  const spots = both.map(d => dates.indexOf(d)).filter(i => i >= 0);
+  const nameOf = r => (r.kind === 'factor' && r.measure !== 'score' ? r.name : r.up);
+  const A = nameOf(a), B = nameOf(b);
+  return {
+    title: `${A} and ${lower(B)}`,
+    body: [
+      withMeta(storyCard(`Pain averaged ${pts(c.means.both)} on days with both, against ${pts(c.means.aOnly)} with ${lower(A)} alone and ${pts(c.means.bOnly)} with ${lower(B)} alone.`, 'Average pain', [
+        ['Both', c.means.both, `with${up ? '' : ' lower'}`],
+        [`${A} only`, c.means.aOnly, 'without'],
+        [`${B} only`, c.means.bOnly, 'without'],
+        ['Neither', c.means.neither, 'without'],
+      ]), `${c.confidence} · ${c.cells.both} ${c.cells.both === 1 ? 'day' : 'days'} with both`),
+      chartCard('Last two weeks', chart(data, dates, [line(a, 0), line(b, 1)], spots.at(-1) ?? dates.length - 1, { spot: spots.length ? { days: spots, label: 'Both' } : null })),
     ],
   };
 }

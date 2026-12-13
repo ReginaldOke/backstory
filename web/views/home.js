@@ -7,7 +7,7 @@ import { HEALTH_IMPORT } from '../lib/health.js';
 import { HEALTH_LINES } from '../lib/health-days.js';
 import { notificationStatus, onBanners, dismiss, countVisit } from '../lib/notify.js';
 import { isNative, notificationPermission, requestNotes } from '../lib/native.js';
-import { quickSummary, trendFindings, factorStory, scoreSplits, derivedSplits, painLink, patternWeight, painRisks, daysSinceLogged } from '../lib/analysis.js';
+import { quickSummary, trendFindings, painLink } from '../lib/analysis.js';
 import { careNotice } from '../lib/care.js';
 import { localDate, addDays, daysBetween, fmtTime, minutesSince, parseDate } from '../lib/dates.js';
 import { fmtAmount, reminderOn, everyWords } from '../lib/labels.js';
@@ -18,7 +18,9 @@ import { SelectCard, PENCIL, healthSwitch } from './controls.js';
 import { openReminderSheet, hoursSummary } from './reminder-sheet.js';
 import { justFinished } from './routines.js';
 import { dragHandles } from './sortable.js';
-import { allPatterns, newPatterns, markPatternSeen } from '../lib/pattern-list.js';
+import { allPatterns, newPatterns, markPatternSeen, engineNow, engineRisks } from '../lib/pattern-list.js';
+import { CONFIDENCE } from '../lib/engine.js';
+import { rowName, LAG_WORDS } from '../lib/engine-words.js';
 import { openPainMap } from './pain-map.js';
 import { calmBanner } from '../lib/milestones.js';
 import { Cheer, CHEER_TEXT, cheerPreview } from './cheer.js';
@@ -239,7 +241,7 @@ function NoticeSlot(ctx) {
     const fresh = newPatterns()[0];
     if (fresh) {
       want.set(`p${fresh.id}`, () => notice(`p${fresh.id}`, {
-        title: 'New pattern', body: fresh.title, href: `#/insight/${fresh.id}`, dot: fresh.bad ? 'bad' : 'good', sketch: fresh.kind,
+        title: 'New pattern', body: fresh.title, href: fresh.href ?? `#/insight/${fresh.id}`, dot: fresh.bad ? 'bad' : 'good', sketch: fresh.kind,
         onClose: () => { markPatternSeen(fresh.id); update(); },
       }));
     }
@@ -652,29 +654,15 @@ function patternsCard(today) {
       h('p', { class: 'hint' }, 'Check in to see what makes your pain better or worse.'));
   }
 
-  // Whatever goes most with pain: the three biggest rises, then the three biggest falls, by the same
-  // numbers as each one's own page. Time and counts compare days with more against less; yes or no,
-  // days with and without; stress, sleep and eating, higher days against lower. Small differences
-  // count too, so there are three of each whenever the diary has them.
-  const all = [
-    ...factors.map(f => {
-      const st = factorStory(f, data, today);
-      const n = midName(f.name);
-      // Time and counts read "with more long sitting"; yes or no reads "with a heat pack"
-      return st.best && { name: f.name, href: `#/factor/${f.id}`, delta: st.best.delta, early: st.early, phrase: st.amount ? `on days with more ${n}` : `on days with ${n}`,
-        weight: patternWeight(st.best.delta, Math.min(st.best.nWith, st.best.nWithout), st.nCheckins, daysSinceLogged(f.id, data, today)) };
-    }),
-    ...scoreSplits(data, today).map(x => ({ name: x.name, href: `#/score/${x.key}`, delta: x.split.delta, early: x.split.early, phrase: SCORE_PHRASE[x.key],
-      weight: patternWeight(x.split.delta, Math.min(x.split.nMore, x.split.nLess), x.split.nMore + x.split.nLess) })),
-    // Exercise and how hard it was (from routines and Apple Health), steps and hours of sleep
-    ...derivedSplits(data, today).map(x => ({ name: x.subject.name, href: `#/insight/lag.${x.subject.id}.0`, delta: x.split.delta, early: x.split.early, phrase: `on days with ${x.subject.phrase}`,
-      weight: patternWeight(x.split.delta, Math.min(x.split.nMore, x.split.nLess), x.split.nMore + x.split.nLess, x.daysSince) })),
-  ].filter(a => a && a.weight != null && Math.abs(a.delta) >= 0.05);
-  // Ranked by how much each counts, so what's logged on most days comes before what's logged once or twice
-  const rows = [
-    ...all.filter(a => a.delta > 0).sort((a, b) => b.weight - a.weight).slice(0, 3),
-    ...all.filter(a => a.delta < 0).sort((a, b) => a.weight - b.weight).slice(0, 3),
-  ];
+  // Whatever goes most with pain, by the pattern engine, the same numbers as each one's own page: the
+  // surest first (Strong, then Moderate), then the biggest gaps that aren't sure yet, drawn faint. Rises
+  // above falls, each at the delay where it shows most.
+  const result = engineNow(data, factors, today);
+  const sure = r => CONFIDENCE.indexOf(r.confidence);
+  const picked = result.subjects.filter(r => r.kind !== 'health' && r.shown?.diff != null && Math.abs(r.shown.diff) >= 0.05)
+    .sort((a, b) => sure(b) - sure(a) || Math.abs(b.shown.diff) - Math.abs(a.shown.diff)).slice(0, 6)
+    .map(r => ({ name: rowName(r), lag: r.shown.lag, href: r.href, delta: r.shown.diff, early: sure(r) < sure({ confidence: 'Moderate' }) }));
+  const rows = [...picked.filter(a => a.delta > 0).sort((a, b) => b.delta - a.delta), ...picked.filter(a => a.delta < 0).sort((a, b) => a.delta - b.delta)];
   if (!rows.length) {
     return h('section', { class: 'card glass patterns' }, head,
       h('div', { class: 'pat-list ghost', 'aria-hidden': 'true' }, [0.55, -0.4, 0.22].map(w => patRow(null, w))),
@@ -682,31 +670,22 @@ function patternsCard(today) {
   }
 
   const shown = rows;
-  // A word of caution in the first five days only; after that the bars speak for themselves
-  const allEarly = data.dailyEntries.length <= 5 && rows.every(a => a.early);
   const scale = Math.max(2, ...shown.map(a => Math.abs(a.delta)));
-  // Up top: patterns that cleared the bar, each with a tiny sketch of its chart and its own page: what
-  // comes before flares, delays, combinations, and pain since a routine started. Without any, the longest
-  // bar below, in words, once it's a real difference
+  // Up top: the findings that cleared the bar, each with a tiny sketch of its chart and its own page
   const found = allPatterns(data, factors, today);
-  const insights = found.slice(0, 3).map(x => ({ title: x.title, href: `#/insight/${x.id}`, bad: x.bad, kind: x.kind }));
-  // The one most worth saying: the strongest by the same weighing as the bars, not just the biggest gap
-  const top = [...shown].sort((a, b) => Math.abs(b.weight) - Math.abs(a.weight))[0];
-  const leads = insights.length ? insights
-    : Math.abs(top.delta) >= 0.5 ? [{ title: `${top.delta > 0 ? 'More' : 'Less'} pain ${top.phrase}`, href: top.href, bad: top.delta > 0 }] : [];
+  const listedFound = found.slice(0, 3);
   const warn = headsUp(factors, data, today);
   // The heads-up already says this item goes with more pain, so a pattern about it alone isn't repeated below
   const id = warn && String(warn.factorId).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const same = warn && new RegExp(`^#/(factor/${id}|insight/(lag\\.${id}\\.\\d+|week\\.${id}))$`);
-  const listed = same ? leads.filter(x => !same.test(x.href)) : leads;
+  const same = warn && new RegExp(`^#/(factor/${id}|insight/week\\.${id})$`);
+  const listed = same ? listedFound.filter(x => !same.test(x.href)) : listedFound;
   const above = listed.length || warn;
   return h('section', { class: 'card glass patterns' },
     above ? h('div', { class: 'findings' }, head, warn?.el, listed.map(findingRow),
       found.length > 3 ? h('a', { class: 'all-patterns', href: '#/patterns' }, `All ${found.length} patterns`, h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')) : null) : head,
     h('div', { class: 'pat-head' }, h('span', {}),
       h('span', { class: 'pat-axis', 'aria-hidden': 'true' }, h('small', {}, '← Less pain'), h('small', {}, 'More pain →'))),
-    h('div', { class: 'pat-list' }, shown.map(a => patRow(a, (a.delta ?? 0) / scale))),
-    allEarly ? h('p', { class: 'hint pat-note' }, 'Only a few days so far, so these could change.') : null);
+    h('div', { class: 'pat-list' }, shown.map(a => patRow(a, (a.delta ?? 0) / scale))));
 }
 
 // Things you'd sit through, where a nudge to get up helps
@@ -718,23 +697,19 @@ function headsUp(factors, data, today) {
   // days, so it can be looked at (it never picks something whose own page says it makes no difference)
   const preview = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && new URLSearchParams(location.hash.split('?')[1]).has('headsup');
   const risk = preview
-    ? factors.map(f => ({ factor: f, st: factorStory(f, data, today) })).filter(x => x.st.state === 'up').sort((a, b) => b.st.best.delta - a.st.best.delta).map(x => ({ factor: x.factor, amount: x.st.amount }))[0]
-    : painRisks(factors, data, today)[0];
+    ? engineNow(data, factors, today).subjects.filter(r => r.kind === 'factor' && r.shown?.diff > 0).sort((a, b) => b.shown.diff - a.shown.diff).map(r => ({ factor: r.subject.factor, amount: r.measure === 'amount' }))[0]
+    : engineRisks(data, factors, today)[0];
   if (!risk) return null;
   const f = risk.factor;
   const nudge = SITTING.test(f.name) && !R.settings().reminder.enabled;
   return { factorId: f.id, el: h('div', { class: 'heads-up' },
     h('a', { class: 'finding', href: `#/factor/${f.id}` },
       h('i', { class: 'finding-dot bad', 'aria-hidden': 'true' }),
-      h('span', { class: 'grow' }, h('span', { class: 'finding-title' }, `${f.name} is linked to more back pain`), h('small', {}, risk.amount === false ? 'You’ve done it the last two days.' : 'You’ve had more than usual the last two days.')),
+      h('span', { class: 'grow' }, h('span', { class: 'finding-title' }, `${f.name} ${risk.confidence === 'Strong' ? 'goes with' : 'may go with'} more pain`), h('small', {}, risk.amount === false ? 'You’ve done it the last two days.' : 'You’ve had more than usual the last two days.')),
       h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')),
     nudge ? h('button', { type: 'button', class: 'btn small glass', onclick: openReminderSheet }, 'Turn on move nudges') : null) };
 }
 
-// How each of the check-in's scores reads in a sentence
-const SCORE_PHRASE = { stressScore: 'on days with more stress', sleepQuality: 'after better sleep', dietScore: 'on days you ate better' };
-// "Long sitting" reads "long sitting" mid-sentence; names that start with an acronym ("TV time") stay as they are
-const midName = n => (/^[A-Z][a-z]/.test(n) ? n[0].toLowerCase() + n.slice(1) : n);
 
 /** "Pain is worse two days after more long sitting": a dot for which way it points, the pattern, a chevron. */
 export function findingRow(x) {
@@ -742,7 +717,7 @@ export function findingRow(x) {
   if (sketch) sketch.innerHTML = SKETCH[x.kind];
   return h('a', { class: `finding${sketch ? ' with-sketch' : ''}`, href: x.href },
     h('i', { class: `finding-dot ${x.bad ? 'bad' : 'good'}`, 'aria-hidden': 'true' }),
-    h('span', { class: 'grow finding-title' }, x.title),
+    x.meta ? h('span', { class: 'grow' }, h('span', { class: 'finding-title' }, x.title), h('small', { class: 'finding-meta' }, x.meta)) : h('span', { class: 'grow finding-title' }, x.title),
     sketch,
     h('span', { class: 'chev', 'aria-hidden': 'true' }, '›'));
 }
@@ -764,12 +739,12 @@ export const SKETCH = {
 /** One factor: its name, then a bar growing out from the centre line (w is -1..1 of the half width).
     No difference to show yet (only days with it so far): a dot on the line in its role's colour. */
 function patRow(a, w) {
-  const name = h('span', { class: 'pat-name' }, a ? a.name : '');
+  const name = h('span', { class: 'pat-name' }, a ? a.name : '', a?.lag ? h('small', { class: 'pat-lag' }, LAG_WORDS[a.lag]) : null);
   const up = w > 0;
   const bar = h('span', { class: `pat-bar ${up ? 'up' : 'down'}${a?.early ? ' early' : ''}`, style: `--w:${Math.abs(w) * 100}%` },
     a ? h('b', {}, `${up ? '+' : '−'}${Math.abs(a.delta).toFixed(1)}`) : null);
   if (!a) return h('div', { class: 'pat-row' }, name, h('span', { class: 'pat-track' }, bar));
-  const label = `${a.name}: pain ${Math.abs(a.delta).toFixed(1)} ${up ? 'higher' : 'lower'} with more of it${a.early ? ', early read' : ''}`;
+  const label = `${a.name}: pain ${Math.abs(a.delta).toFixed(1)} ${up ? 'higher' : 'lower'}${a.lag ? `, ${LAG_WORDS[a.lag]}` : ''}${a.early ? ', not sure yet' : ''}`;
   // Stressors and helpers open their own page; stress, sleep and eating have none
   return h(a.href ? 'a' : 'div', { class: 'pat-row', href: a.href, 'aria-label': label }, name, h('span', { class: 'pat-track' }, bar));
 }

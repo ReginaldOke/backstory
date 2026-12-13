@@ -1,0 +1,101 @@
+// What the pattern engine found for one thing, the same card on every page: a sentence with the numbers,
+// pain on each side as bars, the gap on the day and the two after, a threshold where one stands out, and
+// any notes. Also the page for things that aren't logged items (stress, sleep, exercise, steps, Health).
+import { h, iconButton, toast } from '../lib/ui.js';
+import * as R from '../lib/repos.js';
+import { addDays, localDate, daysBetween } from '../lib/dates.js';
+import { LAG_WORDS, pts, signed, days, sides, subjectSentence, confidenceWord } from '../lib/engine-words.js';
+import { engineNow } from '../lib/pattern-list.js';
+import { TrendChart, PALETTES, WARM, COOL } from './chart.js';
+
+const STRIP = ['Same day', 'Next day', '2 days later'];
+const EYEBROW = ['Average pain', 'Pain the next day', 'Pain two days later'];
+const MOVE = { helper: 'Move to helpers', trigger: 'Move to stressors', unsure: 'Move to unsure' };
+
+/** The engine's result for one subject id, or null. */
+export const subjectResult = id => engineNow().subjects.find(s => s.id === id) ?? null;
+
+/** The card. r: the engine's result for this subject; null when there's nothing logged yet. */
+export function engineCard(r, { onRelabel = null } = {}) {
+  const x = r?.shown;
+  if (!x || x.diff == null) {
+    return h('section', { class: 'card glass stack' },
+      h('p', { class: 'lead story' }, r ? 'A few more days, some with it and some without, and there’s something to compare.' : 'Nothing logged in your check-ins yet.'));
+  }
+  const up = x.diff > 0, same = Math.abs(x.diff) < 0.3;
+  const [a, b] = sides(r, x);
+  const row = (label, v, cls) => h('div', { class: 'cmp-row' },
+    h('span', { class: 'hint cmp-label' }, label),
+    h('span', { class: 'cmp-track' }, h('i', { class: cls, style: `--w:${Math.max(0, Math.min(10, v)) * 10}%` })),
+    h('strong', {}, pts(v)));
+
+  // The gap at each delay, the one drawn above picked out
+  const lagStrip = h('div', { class: 'lag-strip', role: 'list' }, r.lags.map(l => h('div', {
+    class: `lag-cell${l.lag === x.lag && x.type !== 'threshold' ? ' on' : ''}${l.diff == null || l.confidence === 'Not enough data' ? ' empty' : ''}`, role: 'listitem',
+  }, h('span', { class: 'hint' }, STRIP[l.lag]), h('strong', {}, l.diff == null ? '–' : signed(l.diff)))));
+
+  // A threshold worth a line of its own, when the card isn't already about it
+  const t = r.threshold;
+  const tLine = t && x.type !== 'threshold' && Math.abs(t.diff) >= 0.5 && t.confidence !== 'Not enough data'
+    ? h('p', { class: 'hint' }, `${cap(t.words)}: ${pts(t.meanWith)}, against ${pts(t.meanWithout)} ${t.against === 'less' ? 'with less' : 'on other days'}${t.lag ? `, ${LAG_WORDS[t.lag]}` : ''}.`) : null;
+
+  const notes = r.notes.map(n => (n.kind === 'relabel'
+    ? onRelabel ? h('p', { class: 'hint note-row' }, n.text ? h('span', {}, `${n.text} `) : null,
+      h('button', { type: 'button', class: 'btn small glass', onclick: () => onRelabel(n.to) }, MOVE[n.to])) : null
+    : h('p', { class: 'hint' }, `${n.text}.`)));
+
+  return h('section', { class: 'card glass stack' },
+    h('p', { class: 'lead story' }, subjectSentence(r, x)),
+    h('div', { class: 'cmp' }, h('span', { class: 'eyebrow' }, EYEBROW[x.lag]),
+      row(a, x.meanWith, `with${same ? ' same' : up ? '' : ' lower'}`),
+      row(b, x.meanWithout, 'without')),
+    lagStrip,
+    tLine,
+    ...notes,
+    h('p', { class: 'hint quiet' }, `${confidenceWord(r.confidence)} · ${days(x.nWith)}`));
+}
+
+/** The relabel note's button: moves a logged item to stressors, helpers or unsure. */
+export const relabel = (id, redraw) => to => { R.factors.save(id, { role: to }); toast('Moved'); redraw?.(); };
+
+const cap = s => s[0].toUpperCase() + s.slice(1);
+const EYEBROWS = { score: 'From your check-ins', derived: 'Exercise', health: 'Apple Health' };
+const SCORE_IDS = { stressScore: 'stress', sleepQuality: 'sleep', dietScore: 'food' };
+
+/** #/subject/:id, for stress, sleep, eating, your own sliders, exercise, steps and Health. */
+export function SubjectView(ctx) {
+  const id = SCORE_IDS[ctx.args[0]] ?? decodeURIComponent(ctx.args[0]);
+  if (R.factors.get(id)) { location.replace(`#/factor/${id}`); return h('div', { class: 'view' }); }
+  const r = subjectResult(id);
+  const back = h('header', { class: 'top-bar' }, iconButton('‹', 'Back', () => history.back()), h('span', { class: 'eyebrow' }, EYEBROWS[r?.kind] ?? 'Pattern'), h('span'));
+  if (!r) return h('div', { class: 'view factor-page' }, back, h('p', { class: 'muted' }, 'Nothing to show here yet.'));
+  return h('div', { class: 'view factor-page' }, back,
+    h('h1', { class: 'score-title' }, r.name),
+    engineCard(r),
+    h('section', { class: 'card glass' }, h('h2', {}, 'Last two weeks'), subjectChart(r)));
+}
+
+/** Pain and the subject over the last fortnight (or since the first check-in), on Home's chart. */
+export function subjectChart(r, today = localDate()) {
+  const data = R.snapshot();
+  const first = data.dailyEntries.reduce((m, e) => (e.date < m ? e.date : m), today);
+  const len = Math.min(14, Math.max(7, daysBetween(first, today) + 1));
+  const dates = Array.from({ length: len }, (_, i) => addDays(today, i - (len - 1)));
+  const pain = new Map(data.dailyEntries.filter(e => e.painScore != null).map(e => [e.date, e.painScore]));
+  const vals = dates.map(d => r.subject.value(d));
+  const score = r.unit === 'score';
+  const max = score ? 10 : Math.max(1, ...vals.filter(v => v != null));
+  const series = [
+    { key: 'pain', label: 'Pain', palette: PALETTES.pain, values: dates.map(d => (pain.has(d) ? pain.get(d) / 10 : null)), format: i => `${pain.get(dates[i]) ?? '–'}/10` },
+    { key: r.id, label: r.name, palette: r.role === 'helper' ? COOL[1] : WARM[1],
+      values: vals.map(v => (v == null ? null : r.measure === 'yesno' ? (v ? 0.6 : 0.04) : 0.04 + (v / max) * 0.86)),
+      format: i => (vals[i] == null ? '–' : r.subject.fmt(vals[i])) },
+  ];
+  const hidden = new Set(), wrap = h('div', {});
+  const draw = animate => wrap.replaceChildren(TrendChart({
+    days: dates.map(d => ({ date: d, logged: pain.has(d) })), series, hidden, animate, fadeLeft: false,
+    onToggle: k => { if (hidden.has(k)) hidden.delete(k); else hidden.add(k); draw(false); },
+  }));
+  draw(true);
+  return wrap;
+}

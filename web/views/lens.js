@@ -11,8 +11,8 @@ import { painRange, painColour, PAIN_STOPS } from '../lib/pain-colour.js';
 import { storyOf, liveSignal, weekTrend, standout } from '../lib/story.js';
 import { findingsOf } from '../lib/findings.js';
 import { meaningfulChanges } from '../lib/routine-changes.js';
-import { painRisks, flareEpisodes } from '../lib/analysis.js';
-import { allPatterns } from '../lib/pattern-list.js';
+import { flareEpisodes } from '../lib/analysis.js';
+import { allPatterns, engineNow, engineRisks } from '../lib/pattern-list.js';
 import { stillMinutes } from '../lib/reminders-core.js';
 import { smoothPath } from './chart.js';
 import { dayContent } from './lens-day.js';
@@ -32,7 +32,8 @@ let cache = { key: null, story: null };
 export function currentStory() {
   const data = R.snapshot(), today = localDate();
   const key = [today, data.dailyEntries.length, data.dailyEntries.reduce((n, e) => n + (e.painScore ?? 0), 0), data.factorLogs.length, (data.healthDays ?? []).length].join('|');
-  if (cache.key !== key) cache = { key, story: storyOf(data, R.factors.all(), today) };
+  const engine = engineNow(data, R.factors.all(), today);
+  if (cache.key !== key || cache.engine !== engine) cache = { key, engine, story: storyOf(data, R.factors.all(), today, engine) };
   return cache.story;
 }
 
@@ -46,7 +47,7 @@ export function liveNow() {
   const mins = now.getHours() * 60 + now.getMinutes(), hm = t => { const [a, b] = t.split(':').map(Number); return a * 60 + b; };
   const inHours = hours?.on && mins >= hm(hours.start) && mins < hm(hours.end);
   const stillMin = s.motionOk && s.reminder?.enabled && s.lastMovementAt && inHours ? stillMinutes(s.lastMovementAt, now, s.reminder.activeHours) : null;
-  if (riskCache.key !== cache.key) riskCache = { key: cache.key, risks: painRisks(R.factors.all(), R.snapshot(), today) };
+  if (riskCache.key !== cache.key) riskCache = { key: cache.key, risks: engineRisks(R.snapshot(), R.factors.all(), today) };
   return liveSignal({ story, risks: riskCache.risks, stillMin, movedAt: s.lastMovementAt, today });
 }
 
@@ -145,7 +146,7 @@ function stopsFor(story) {
         : f.lineId ? actionFor({ lineId: f.lineId }, story) : null,
   }));
   const lineIn = id => story.lines.find(l => id.includes(l.id));
-  const covered = /^(lag\.|month$|weekday$)/;
+  const covered = /^(lag\.|subject\.|month$|weekday$)/;
   const patterns = [...findings, ...allPatterns().filter(p => !covered.test(p.id)).slice(0, 4).map(p => {
     const date = p.id.match(/\d{4}-\d{2}-\d{2}/)?.[0];
     const line = lineIn(p.id);
@@ -154,7 +155,7 @@ function stopsFor(story) {
       id: `pattern.${p.id}`, kind: 'pattern', tone: p.bad ? 'bad' : 'good', kicker: 'Pattern', title: p.title, body: '',
       lineId: line?.id, flares: p.kind === 'flare', trend: p.kind === 'trend' || p.kind === 'week',
       frame: 'span', span: from != null ? [Math.max(0, from - 7), n - 1] : [Math.max(0, n - 28), n - 1], mark: from,
-      action: { label: 'See the details', href: `#/insight/${p.id}` },
+      action: { label: 'See the details', href: p.href ?? `#/insight/${p.id}` },
     };
   })];
   return { moments, links, patterns };

@@ -142,7 +142,7 @@ async function plan() {
   const fresh = newPatterns()[0];
   if (fresh) {
     const when = new Date(now); when.setDate(when.getDate() + 1); when.setHours(9, 30, 0, 0);
-    list.push({ id: PATTERN_ID, title: 'New pattern', body: fresh.title, schedule: { at: when }, extra: { hash: `#/insight/${fresh.id}` } });
+    list.push({ id: PATTERN_ID, title: 'New pattern', body: fresh.title, schedule: { at: when }, extra: { hash: fresh.href ?? `#/insight/${fresh.id}` } });
   }
   // Ticks run every 20 seconds; only touch iOS when the plan changes
   const sig = JSON.stringify(list.map(n => [n.title, +n.schedule.at]));

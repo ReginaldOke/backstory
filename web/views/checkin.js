@@ -458,7 +458,7 @@ export function CheckinView(ctx) {
    */
   function worthSaying(before) {
     const fresh = newPatterns().find(p => !before.has(p.id));
-    if (fresh) return { title: fresh.title, href: `#/insight/${fresh.id}`, bad: fresh.bad, kind: fresh.kind, label: 'New pattern' };
+    if (fresh) return { title: fresh.title, href: fresh.href ?? `#/insight/${fresh.id}`, bad: fresh.bad, kind: fresh.kind, label: 'New pattern' };
     const pain = draft.pain;
     if (pain == null || date !== today) return null;
     // Back through the diary until a day hurt as little as today

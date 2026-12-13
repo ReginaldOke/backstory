@@ -3,6 +3,7 @@
 // diary, tested in test/story.test.js; the 3D view (views/lens.js) only draws what comes out of here.
 import { addDays, daysBetween, parseDate, fmtMinutes, localDate } from './dates.js';
 import { flareEpisodes, amountsByDate, painByDate, DERIVED } from './analysis.js';
+import { subjectTitle, subjectSentence } from './engine-words.js';
 import { seriesCorrelate, autocorrelation, adjustMany, sureness } from './stats.js';
 import { fmtAmount } from './labels.js';
 import { HEALTH_LINES } from './health-days.js';
@@ -78,7 +79,7 @@ function candidates(data, factors, checked) {
  *   with values 0 to 1 a day (scaled to their own highest) or null, and a sentence about each.
  * stops: the moments, oldest first, as { id, i, kind, kicker, title, body, tone, lineId? }.
  */
-export function storyOf(data, factors, today) {
+export function storyOf(data, factors, today, engine = null) {
   const entries = data.dailyEntries.filter(e => e.painScore != null && e.date <= today).sort((a, b) => a.date.localeCompare(b.date));
   if (!entries.length) return null;
   const first = [entries[0].date, addDays(today, 1 - MAX_DAYS)].sort()[1];
@@ -120,7 +121,15 @@ export function storyOf(data, factors, today) {
       };
     };
   const linked = c => Math.abs(c.r) >= LINK_MIN && c.p < LINK_P;
-  const lines = tested.filter(linked).sort((a, b) => a.p - b.p).slice(0, LINES).map(asLine);
+  // With the pattern engine's results, the links are its findings (Moderate or Strong), in its order, with
+  // its delay and words, so this view says what Patterns says; without them, the correlations above
+  const found = engine && new Map(engine.findings.filter(f => f.kind === 'subject').map((f, k) => [f.r.id, { r: f.r, k }]));
+  const lines = found
+    ? tested.filter(c => found.has(c.id)).sort((a, b) => found.get(a.id).k - found.get(b.id).k).slice(0, LINES).map(c => {
+      const { r } = found.get(c.id), x = r.headline;
+      return { ...asLine({ ...c, lag: x.lag }), sure: x.confidence, bad: x.diff > 0, title: subjectTitle(r, x), body: subjectSentence(r, x), href: r.href };
+    })
+    : tested.filter(linked).sort((a, b) => a.p - b.p).slice(0, LINES).map(asLine);
   // Everything else recorded stays on the chart as context: drawn softly, brought forward on a day it was
   // out of the ordinary, but never called a link (sure: null). Closest to pain first, up to twelve in all; the view shows six unless more are switched on.
   const context = tested.filter(c => !lines.some(l => l.id === c.id)).sort((a, b) => a.p - b.p).slice(0, Math.max(0, 12 - lines.length))

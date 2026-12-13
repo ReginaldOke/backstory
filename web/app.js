@@ -5,7 +5,8 @@ import { HomeView } from './views/home.js';
 import { closeLens } from './views/lens.js';
 import { CheckinView } from './views/checkin.js';
 import { SetupView } from './views/setup.js';
-import { FactorDetailView, ScoreView } from './views/factor.js';
+import { FactorDetailView } from './views/factor.js';
+import { SubjectView } from './views/subject.js';
 import { InsightView } from './views/insight.js';
 import { PatternsView } from './views/patterns.js';
 import { RoutinesView, RoutineView, RoutineRunView } from './views/routines.js';
@@ -43,8 +44,9 @@ const routes = [
   [/^\/checkins\/(\d{4}-\d{2}-\d{2})$/, CheckinDetailView],
   [/^\/setup$/, SetupView, { flow: true }],
   [/^\/factor\/([\w-]+)$/, FactorDetailView],
-  [/^\/score\/(\w+)$/, ScoreView],
-  [/^\/insight\/([\w.-]+)$/, InsightView],
+  [/^\/score\/(\w+)$/, SubjectView],
+  [/^\/insight\/([\w.:-]+)$/, InsightView],
+  [/^\/subject\/([\w.:%-]+)$/, SubjectView],
   [/^\/patterns$/, PatternsView],
   [/^\/routines$/, RoutinesView],
   [/^\/routines\/browse$/, BrowseView],
