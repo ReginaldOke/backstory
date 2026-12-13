@@ -2566,8 +2566,12 @@ button.prog-name { background: none; border: 0; padding: 0; color: inherit; font
 .chance-fill { fill: var(--ink); opacity: .07; }
 .chance-line { fill: none; stroke: var(--ink-3); stroke-width: 1.4; }
 .chance-base { stroke: var(--line); stroke-width: 1; }
-.chance-tail { fill: var(--c); opacity: .28; }
-.chance-edge { fill: none; stroke: var(--c); stroke-width: 2.4; stroke-linecap: round; }
+.chance-tail { opacity: 1; }
+.chance .g-grey { stop-color: var(--ink-3); }
+.chance .g-c { stop-color: var(--c); }
+.chance .g-clear { stop-color: var(--c); stop-opacity: 0; }
+.chance .g-c-soft { stop-color: var(--c); stop-opacity: .32; }
+.chance-edge { fill: none; stroke-width: 2.4; stroke-linecap: round; }
 .chance-mark { stroke: var(--c); stroke-width: 2; stroke-linecap: round; }
 .chance-dot { fill: var(--c); }
 .chance-word { fill: var(--ink-3); font: 500 10px var(--font); letter-spacing: .04em; }

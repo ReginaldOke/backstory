@@ -67,11 +67,17 @@ function chanceCurve(z, up, label) {
   const line = (from, to) => { const p = []; for (let v = from; v <= to + 1e-9; v += 0.05) p.push(`${X(v).toFixed(1)},${Y(v).toFixed(1)}`); return p; };
   const all = line(0, span), lit = line(0, Math.max(at, 0.06));
   const svg = svgEl('svg', { class: `chance ${up ? 'up' : 'down'}`, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `The gap, ${label}, against what chance alone gives` });
+  // Grey where chance sits, warming to the finding's colour at the marker; the fill fades in from clear
+  const id = `ch${++curveIds}`, x1 = X(0), x2 = Math.max(X(at), X(0.3));
   svg.innerHTML = `
+    <defs>
+      <linearGradient id="${id}s" gradientUnits="userSpaceOnUse" x1="${x1}" x2="${x2}" y1="0" y2="0"><stop offset="0" class="g-grey"/><stop offset="1" class="g-c"/></linearGradient>
+      <linearGradient id="${id}f" gradientUnits="userSpaceOnUse" x1="${x1}" x2="${x2}" y1="0" y2="0"><stop offset="0" class="g-clear"/><stop offset="1" class="g-c-soft"/></linearGradient>
+    </defs>
     <path class="chance-fill" d="M${X(0)},${base}L${all.join('L')}L${X(span)},${base}Z"/>
-    <path class="chance-tail" d="M${X(0)},${base}L${lit.join('L')}L${X(Math.max(at, 0.06))},${base}Z"/>
+    <path class="chance-tail" fill="url(#${id}f)" d="M${X(0)},${base}L${lit.join('L')}L${X(Math.max(at, 0.06))},${base}Z"/>
     <path class="chance-line" d="M${all.join('L')}"/>
-    <path class="chance-edge" d="M${lit.join('L')}"/>
+    <path class="chance-edge" stroke="url(#${id}s)" d="M${lit.join('L')}"/>
     <line class="chance-base" x1="0" x2="${W}" y1="${base}" y2="${base}"/>
     <text class="chance-word" x="${X(0) + 4}" y="${base + 14}">chance</text>
     <text class="chance-word" x="${X(span)}" y="${base + 14}" text-anchor="end">rare by chance</text>
@@ -80,6 +86,8 @@ function chanceCurve(z, up, label) {
     <text class="chance-label" x="${Math.max(22, Math.min(W - 22, X(at)))}" y="${Math.max(10, Y(at) - 12)}" text-anchor="middle">${label}</text>`;
   return svg;
 }
+
+let curveIds = 0;
 
 /** The distance out on a bell curve where a two-sided p-value sits: 0.05 is 1.96. */
 function zOfP(p) {
