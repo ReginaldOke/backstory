@@ -4,7 +4,7 @@
 import { h, iconButton, toast } from '../lib/ui.js';
 import * as R from '../lib/repos.js';
 import { addDays, localDate, daysBetween } from '../lib/dates.js';
-import { LAG_WORDS, pts, gapWords, days, sides, subjectSentence, confidenceWord } from '../lib/engine-words.js';
+import { LAG_WORDS, pts, gapWords, days, sides, subjectSentence, LEVEL, levelSteps, confidenceReasons, REASON_NOTES } from '../lib/engine-words.js';
 import { engineNow } from '../lib/pattern-list.js';
 import { TrendChart, PALETTES, WARM, COOL } from './chart.js';
 
@@ -39,7 +39,18 @@ export function engineCard(r, { onRelabel = null } = {}) {
   const tLine = t && x.type !== 'threshold' && Math.abs(t.diff) >= 0.5 && Math.min(t.nWith, t.nWithout) >= 6
     ? h('p', { class: 'hint' }, `${cap(t.words)}: ${pts(t.meanWith)}, against ${pts(t.meanWithout)} ${t.against === 'less' ? 'with less' : 'on other days'}${t.lag ? `, ${LAG_WORDS[t.lag]}` : ''}.`) : null;
 
-  const notes = r.notes.map(n => (n.kind === 'relabel'
+  // How sure, as three steps filled to its level, and why it isn't higher
+  const reasons = confidenceReasons(r, engineNow());
+  const steps = levelSteps(r.confidence);
+  const level = LEVEL[r.confidence] ?? (r.confidence === 'Not enough data' ? 'Too early' : 'No clear link');
+  const meter = h('div', { class: 'confidence' },
+    h('div', { class: 'confidence-head' }, h('span', { class: 'hint' }, 'Confidence'), h('strong', {}, level)),
+    h('div', { class: `confidence-steps lv${steps}`, role: 'meter', 'aria-label': `Confidence: ${level}`, 'aria-valuemin': 0, 'aria-valuemax': 3, 'aria-valuenow': steps },
+      [1, 2, 3].map(k => h('i', { class: k <= steps ? 'on' : '' }))),
+    reasons.length ? h('ul', { class: 'confidence-why' }, reasons.map(t => h('li', {}, t))) : null,
+    h('p', { class: 'hint quiet' }, `From ${days(x.nWith + x.nWithout)} compared`));
+
+  const notes = r.notes.filter(n => !(REASON_NOTES(n) && reasons.some(t => t.startsWith(n.text)))).map(n => (n.kind === 'relabel'
     ? onRelabel ? h('p', { class: 'hint note-row' }, n.text ? h('span', {}, `${n.text} `) : null,
       h('button', { type: 'button', class: 'btn small glass', onclick: () => onRelabel(n.to) }, MOVE[n.to])) : null
     : h('p', { class: 'hint' }, `${n.text}.`)));
@@ -52,7 +63,7 @@ export function engineCard(r, { onRelabel = null } = {}) {
     lagStrip,
     tLine,
     ...notes,
-    h('p', { class: 'hint quiet' }, `${confidenceWord(r.confidence)} · ${days(x.nWith)}`));
+    meter);
 }
 
 /** The relabel note's button: moves a logged item to stressors, helpers or unsure. */

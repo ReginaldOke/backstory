@@ -139,9 +139,9 @@ test('the 46-day export matches the reference summary and the Patterns screens',
     assert.ok(s?.headline, row[0]);
     assert.equal(row[1], String(s.n));
     // The same tier as the app, the middle one said plainly
-    assert.ok(row[5].startsWith(s.headline.confidence === 'Worth watching' ? 'Worth watching, not yet confirmed' : s.headline.confidence), row[5]);
+    assert.ok(row[5].startsWith({ Strong: 'High', Moderate: 'Moderate', 'Worth watching': 'Low' }[s.headline.confidence] + ' confidence'), row[5]);
   }
   assert.ok(acts.rows.some(x => x[0] === 'Long sitting'));
-  assert.match(acts.sub, /Worth watching is a consistent difference/);
+  assert.match(acts.sub, /Low confidence is a consistent difference/);
   assert.equal(checkPage(laidOut(m)), 2);
 });

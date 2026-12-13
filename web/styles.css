@@ -2552,6 +2552,18 @@ button.prog-name { background: none; border: 0; padding: 0; color: inherit; font
 [data-theme="light"] .lag-cell.on { background: rgba(0, 0, 0, 0.08); }
 .lag-cell.empty strong { color: var(--ink-3); font-weight: 400; }
 .hint.quiet { font-size: 12px; margin: 0; }
+.confidence { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 0.5px solid rgba(255, 255, 255, 0.08); }
+[data-theme="light"] .confidence { border-top-color: rgba(0, 0, 0, 0.08); }
+.confidence-head { display: flex; justify-content: space-between; align-items: baseline; }
+.confidence-head strong { font-size: 15px; font-weight: 600; }
+.confidence-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+.confidence-steps i { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.09); transition: background .4s var(--ease-out); }
+[data-theme="light"] .confidence-steps i { background: rgba(0, 0, 0, 0.08); }
+.confidence-steps i.on { background: var(--ink); opacity: .85; }
+.confidence-why { margin: 2px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 5px; }
+.confidence-why li { position: relative; padding-left: 14px; font-size: 13.5px; line-height: 1.35; color: var(--ink-2); }
+.confidence-why li::before { content: ''; position: absolute; left: 2px; top: 0.55em; width: 5px; height: 5px; border-radius: 50%; background: currentColor; opacity: .55; }
+
 .note-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 0; }
 .thin-list { display: flex; flex-direction: column; }
 .thin-list a { display: flex; justify-content: space-between; gap: 12px; padding: 10px 2px; color: inherit; text-decoration: none; font-size: 15px; }

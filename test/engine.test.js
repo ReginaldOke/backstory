@@ -206,7 +206,7 @@ test('a new leg or foot region in the second half is flagged', () => {
 // ---------- The user's own export (kept out of the repo; skipped where it isn't) ----------
 
 const FILE = new URL('../audit/context/back-story-data-2026-12-13.json', import.meta.url);
-test('regression: the 46-day export', { skip: !existsSync(FILE) && 'export not present' }, () => {
+test('regression: the 46-day export', { skip: !existsSync(FILE) && 'export not present' }, async () => {
   const d = JSON.parse(readFileSync(FILE, 'utf8'));
   const r = analyse(d, d.factors, { today: '2026-12-12' });
   const by = name => r.subjects.find(s => s.name === name);
@@ -248,6 +248,14 @@ test('regression: the 46-day export', { skip: !existsSync(FILE) && 'export not p
   assert.ok(by('Steps').mergedInto || by('Walking distance').mergedInto);
   // Nothing is confident at 46 days once everything looked at is counted
   assert.ok(!r.subjects.some(s => atLeast(s.confidence, 'Moderate')));
+  // Said plainly, with the confidence beside it and why it isn't higher
+  const words = await import('../web/lib/engine-words.js');
+  assert.ok(words.findingRows(r).every(x => !/may go/.test(x.title)));
+  assert.equal(words.confidenceWord(sit.confidence), 'Low confidence');
+  const why = words.confidenceReasons(sit, r);
+  assert.ok(why.some(t => /only 6 days over 7 h so far/.test(t)), JSON.stringify(why));
+  assert.ok(why.some(t => /Only one flare so far|high-pain days so far/.test(t)), JSON.stringify(why));
+  assert.ok(why.length <= 3);
   // Findings by evidence: the tier, then days
   const ns = r.findings.map(f => f.n);
   assert.deepEqual(ns, [...ns].sort((a, b) => b - a));

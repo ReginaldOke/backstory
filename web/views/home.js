@@ -706,7 +706,7 @@ function headsUp(factors, data, today) {
   return { factorId: f.id, el: h('div', { class: 'heads-up' },
     h('a', { class: 'finding', href: `#/factor/${f.id}` },
       h('i', { class: 'finding-dot bad', 'aria-hidden': 'true' }),
-      h('span', { class: 'grow' }, h('span', { class: 'finding-title' }, `${f.name} ${risk.confidence === 'Strong' ? 'goes with' : 'may go with'} more pain`), h('small', {}, risk.amount === false ? 'You’ve done it the last two days.' : 'You’ve had more than usual the last two days.')),
+      h('span', { class: 'grow' }, h('span', { class: 'finding-title' }, `${f.name} goes with more pain`), h('small', {}, risk.amount === false ? 'You’ve done it the last two days.' : 'You’ve had more than usual the last two days.')),
       h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')),
     nudge ? h('button', { type: 'button', class: 'btn small glass', onclick: openReminderSheet }, 'Turn on move nudges') : null) };
 }

@@ -13,6 +13,9 @@ import { findingsOf } from '../lib/findings.js';
 import { meaningfulChanges } from '../lib/routine-changes.js';
 import { flareEpisodes } from '../lib/analysis.js';
 import { allPatterns, engineNow, engineRisks } from '../lib/pattern-list.js';
+import { LEVEL, confidenceWord } from '../lib/engine-words.js';
+// The engine's tiers as confidence levels; the older correlation words as they are
+const sureWord = c => (LEVEL[c] ? confidenceWord(c) : c);
 import { stillMinutes } from '../lib/reminders-core.js';
 import { smoothPath } from './chart.js';
 import { dayContent } from './lens-day.js';
@@ -129,7 +132,7 @@ function stopsFor(story) {
     taken.add(k + l.lag);
     return [{
       id: `link.${l.id}`, kind: 'link', tone: l.bad ? 'bad' : 'good', lineId: l.id, frame: 'link', i: k,
-      kicker: `${['Same day', 'A day later', 'Two days later'][l.lag]} · ${l.sure}`, title: l.title, body: l.body,
+      kicker: `${['Same day', 'A day later', 'Two days later'][l.lag]} · ${sureWord(l.sure)}`, title: l.title, body: l.body,
       callout: { from: { line: l.id, i: k }, to: { i: k + l.lag }, text: `${l.name} ${l.fmt(l.raw[k])}, then pain ${story.days[k + l.lag].pain}/10` },
       action: actionFor({ lineId: l.id }, story),
     }];
@@ -580,7 +583,7 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
       h('h2', {}, 'Chart data'),
       h('div', { class: 'data-list' }, drawn.map(l => h('label', { class: 'data-row' },
         h('i', { class: 'data-swatch', style: `--c:${hue.get(l.id)}`, 'aria-hidden': 'true' }),
-        h('span', { class: 'grow' }, l.name, l.sure ? h('span', { class: 'hint block' }, l.sure === 'Worth watching' ? 'Worth watching' : `${l.sure} link with pain`) : null),
+        h('span', { class: 'grow' }, l.name, l.sure ? h('span', { class: 'hint block' }, sureWord(l.sure)) : null),
         h('input', {
           type: 'checkbox', class: 'switch', checked: (targets.get(l.id) ?? 0) >= 0.5, 'aria-label': `Show ${l.name}`,
           onchange: e => { e.target.checked ? pinned.add(l.id) : pinned.delete(l.id); keyOn.delete(l.id); if (e.target.checked) keyOff.delete(l.id); else keyOff.add(l.id); R.setSettings({ lensPinned: [...pinned] }, { quiet: true }); legendKey = ''; leadTo(400); },

@@ -2,7 +2,7 @@
 // sentence a template filled from it, in the third person. clinicianModel works out what to say;
 // clinicianPdf sets it on the page. Pure, tested in test/clinician.test.js.
 import { engineFor } from './engine.js';
-import { pts, signed, LAG_WORDS, subjectSentence } from './engine-words.js';
+import { pts, signed, LAG_WORDS, subjectSentence, confidenceWord } from './engine-words.js';
 import { addDays, daysBetween, parseDate } from './dates.js';
 import { pdfDoc, wrap, measure } from './pdf.js';
 
@@ -91,11 +91,11 @@ export function clinicianModel(data, factors, { today, from = null, name = '', d
     });
   }
 
-  // Activities against pain: the engine's tiers (Strong, Moderate, Worth watching), surest first, then most days
+  // Activities against pain: the engine's tiers (high, moderate and low confidence), surest first, then most days
   const acts = r.subjects.filter(s => s.kind !== 'score' && !/sleep/i.test(s.id) && s.headline && !s.mergedInto)
     .sort((a, b) => RANK[b.headline.confidence] - RANK[a.headline.confidence] || b.n - a.n).slice(0, 8);
   model.sections.push(acts.length ? {
-    kind: 'table', heading: 'Activities and exposures vs pain', sub: `Difference in mean pain on days with the factor vs days without. Positive means higher pain. ${acts.some(s => RANK[s.headline.confidence] >= 3) ? 'Strong and Moderate passed a test for chance across everything tracked. ' : ''}${acts.some(s => s.headline.confidence === 'Worth watching') ? 'Worth watching is a consistent difference that has not passed it yet.' : ''}`.trim(),
+    kind: 'table', heading: 'Activities and exposures vs pain', sub: `Difference in mean pain on days with the factor vs days without. Positive means higher pain. ${acts.some(s => RANK[s.headline.confidence] >= 3) ? 'High and moderate confidence passed a test for chance across everything tracked. ' : ''}${acts.some(s => s.headline.confidence === 'Worth watching') ? 'Low confidence is a consistent difference that has not passed it yet.' : ''}`.trim(),
     columns: [['Factor', 0.2], ['Days logged', 0.09], ['Typical amount', 0.16], ['Same day', 0.09], ['Next day', 0.09], ['Notes', 0.37]],
     rows: acts.map(s => [s.name, String(s.n), typical(s), signed(s.lags[0].diff), signed(s.lags[1].diff), activityNote(s)]),
   } : { kind: 'text', heading: 'Activities and exposures vs pain', lines: [`No clear associations yet (${days(n)} recorded).`] });
@@ -116,7 +116,7 @@ export function clinicianModel(data, factors, { today, from = null, name = '', d
   const obs = [];
   const scores = r.subjects.filter(s => s.kind === 'score');
   const scoreFound = scores.filter(s => s.headline);
-  for (const s of scoreFound.slice(0, 2)) obs.push(`${subjectSentence(s, s.headline)} (${s.headline.confidence.toLowerCase()}, ${LAG_WORDS[s.headline.lag]})`.replace(/\. \(/, ' (') + '.');
+  for (const s of scoreFound.slice(0, 2)) obs.push(`${subjectSentence(s, s.headline)} (${confidenceWord(s.headline.confidence).toLowerCase()}, ${LAG_WORDS[s.headline.lag]})`.replace(/\. \(/, ' (') + '.');
   if (!scoreFound.length && scores.length) obs.push(`Self-rated ${listWords(scores.map(s => lower(s.name === 'Sleep' ? 'sleep quality' : s.name)))} showed no clear association with pain.`);
   const steps = r.subjects.find(s => s.id === 'derived-steps');
   if (steps?.typical && steps.n >= 5 && !acts.includes(steps)) obs.push(`Median daily steps were about ${(Math.round(steps.typical / 100) * 100).toLocaleString(locale)}.`);
@@ -152,7 +152,7 @@ function typical(s) {
 
 /** One line from the engine: how sure and when, a threshold, then the first note that adds something. */
 function activityNote(s) {
-  const x = s.headline, bits = [`${x.confidence === 'Worth watching' ? 'Worth watching, not yet confirmed' : x.confidence}${x.lag === 2 ? `, two days later ${signed(x.diff)}` : ''}.`];
+  const x = s.headline, bits = [`${confidenceWord(x.confidence)}${x.lag === 2 ? `, two days later ${signed(x.diff)}` : ''}.`];
   const t = s.threshold;
   if (t && Math.abs(t.diff) >= 0.5 && Math.min(t.nWith, t.nWithout) >= 6) bits.push(`${t.words[0].toUpperCase()}${t.words.slice(1)}: ${pts(t.meanWith)} vs ${pts(t.meanWithout)}${t.lag ? ` ${LAG_WORDS[t.lag]}` : ''}.`);
   const note = s.notes.find(o => o.kind !== 'relabel' && o.text);

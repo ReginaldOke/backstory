@@ -1,6 +1,6 @@
 // The engine's results in words, one template per kind of finding, so every screen says the same thing.
-// Strong results use plain wording ("goes with"), Moderate and Worth watching ones hedge ("may go with"),
-// Weak ones never make a claim. Gaps read as a share of the other side's pain ("+27%"), or in points where
+// Findings are said plainly ("goes with"); how sure each is sits beside it as a confidence level, High,
+// Moderate or Low, with the reasons it isn't higher. Weak results never make a claim. Gaps read as a share of the other side's pain ("+27%"), or in points where
 // that side is under 1 and a share would run away. Pure, tested in test/engine.test.js.
 
 export const LAG_WORDS = ['same day', 'next day', 'two days later'];
@@ -12,9 +12,13 @@ export const pts = v => (v == null ? '–' : (Math.round(v * 10) / 10).toFixed(1
 /** "+0.6", "−0.8", "0.0". */
 export const signed = v => (v == null ? '–' : `${Math.round(v * 10) / 10 > 0 ? '+' : Math.round(v * 10) / 10 < 0 ? '−' : ''}${Math.abs(Math.round(v * 10) / 10).toFixed(1)}`);
 export const days = n => `${n} ${n === 1 ? 'day' : 'days'}`;
-export const verb = c => (c === 'Strong' ? 'goes with' : 'may go with');
-/** The quiet label: "Strong", "Moderate", "Worth watching", "No clear link", "Not enough data yet". */
-export const confidenceWord = c => (c === 'Not enough data' ? 'Not enough data yet' : c === 'Weak' ? 'No clear link' : c);
+export const verb = () => 'goes with';
+/** The engine's tiers as confidence levels: Strong is High, Moderate is Moderate, Worth watching is Low. */
+export const LEVEL = { Strong: 'High', Moderate: 'Moderate', 'Worth watching': 'Low' };
+/** How many of three steps a tier fills: High 3, Moderate 2, Low 1, none 0. */
+export const levelSteps = c => ({ Strong: 3, Moderate: 2, 'Worth watching': 1 })[c] ?? 0;
+/** The label: "High confidence", "Low confidence", "No clear link", "Not enough data yet". */
+export const confidenceWord = c => (LEVEL[c] ? `${LEVEL[c]} confidence` : c === 'Not enough data' ? 'Not enough data yet' : 'No clear link');
 /** A gap as a share of the pain it's measured against: "+27%", "−40%"; in points ("+0.6") where that's under 1. */
 export function gapWords(diff, base) {
   if (diff == null) return '–';
@@ -41,7 +45,7 @@ export function about(r, x = r.shown) {
   return r.kind === 'factor' && r.measure !== 'score' ? name : lower(r.up);
 }
 
-/** A finding's title: "Driving may go with less pain the next day", "Over 7 h of long sitting goes with more pain". */
+/** A finding's title: "Driving goes with less pain the next day", "Over 7 h of long sitting goes with more pain". */
 export function subjectTitle(r, x = r.headline ?? r.shown) {
   if (!x || x.diff == null) return null;
   return `${cap(about(r, x))} ${verb(x.confidence)} ${x.diff > 0 ? 'more' : 'less'} pain${LAG_TAIL[x.lag] ?? ''}`;
@@ -72,14 +76,14 @@ export function subjectSentence(r, x = r.shown) {
   return `Pain averaged ${a} ${on} ${what}, against ${b} ${other}.`;
 }
 
-/** The small line under a finding: "Worth watching · 23 days · next day". */
-export const meta = (n, lag, confidence = null) => [confidence, days(n), lag != null ? LAG_WORDS[lag] : null].filter(Boolean).join(' · ');
+/** The small line under a finding: "Low confidence · 23 days · next day". */
+export const meta = (n, lag, confidence = null) => [confidence && confidenceWord(confidence), days(n), lag != null ? LAG_WORDS[lag] : null].filter(Boolean).join(' · ');
 /** Notes as short clauses for a list, two at most: "often on Fridays and Saturdays". Moving it to helpers isn't one. */
 export const noteClauses = r => r.notes.filter(n => n.kind !== 'relabel' && n.text && n.short !== null)
   .map(n => n.short ?? n.text[0].toLowerCase() + n.text.slice(1)).slice(0, 2);
 
 /**
- * A pair, read from whichever side shows the extra: "Long sitting may go with less pain on days with yoga".
+ * A pair, read from whichever side shows the extra: "Long sitting goes with less pain on days with yoga".
  * pairSides gives [the thing alone, the thing added, pain with both, pain with the first alone].
  */
 export function pairSides(c) {
@@ -110,7 +114,7 @@ export function findingRows(result) {
       rows.push({ id: f.id, title: subjectTitle(r, x), href: r.href, bad: x.diff > 0, kind: x.lag ? 'lag' : x.diff > 0 ? 'together' : 'apart', meta: meta(x.nWith, x.lag, x.confidence), confidence: x.confidence, notes: noteClauses(r) });
     } else if (f.kind === 'pair') {
       const c = f.c;
-      rows.push({ id: f.id, title: pairTitle(c), href: `#/insight/${c.id}`, bad: c.extra > 0, kind: 'combo', meta: `${c.confidence} · ${pairMeta(c)}`, confidence: c.confidence });
+      rows.push({ id: f.id, title: pairTitle(c), href: `#/insight/${c.id}`, bad: c.extra > 0, kind: 'combo', meta: `${confidenceWord(c.confidence)} · ${pairMeta(c)}`, confidence: c.confidence });
     }
   }
   for (const b of result.before) {
@@ -120,3 +124,34 @@ export function findingRows(result) {
   for (const g of result.newRegions.filter(g => g.leg || g.halves[1].days >= 2)) rows.push({ id: `region.${g.id}`, title: regionTitle(g), href: '#/?open=where', bad: !!g.leg, kind: null, meta: days(g.halves[1].days), confidence: null });
   return rows;
 }
+
+/**
+ * Why a finding isn't surer, in a few plain lines, most telling first, three at most: too few days on one
+ * side, too few check-ins overall, chance not yet ruled out, a small gap, and the checks the engine ran
+ * (weekends, logged together, lapsed). result: the whole analysis, for how much was tracked and the flares.
+ */
+export function confidenceReasons(r, result) {
+  const x = r.headline ?? r.shown;
+  if (!x || x.diff == null || r.confidence === 'Strong') return [];
+  const out = [];
+  const side = Math.min(x.nWith, x.nWithout);
+  const tracked = result.subjects.filter(s => s.p != null && !s.mergedInto).length;
+  if (side < 10) {
+    const few = x.nWith <= x.nWithout;
+    const which = x.type === 'threshold' ? (few ? x.words : x.against === 'less' ? 'with less' : 'on other days')
+      : x.type === 'dose' ? (few ? 'in the top third' : 'in the bottom third')
+        : r.kind === 'factor' && r.measure !== 'score' ? (few ? 'with it' : 'without it') : `with ${lower(few ? r.up : r.down)}`;
+    out.push(`Needs more data: only ${days(side)} ${which} so far`);
+  } else if (result.dates.length < 60) out.push(`Needs more data: ${days(result.dates.length)} of check-ins so far`);
+  if (Math.abs(x.diff) < 0.5) out.push('The gap is small');
+  else if (r.confidence !== 'Moderate' && side >= 6) out.push(`With ${tracked} things tracked, a gap this size can still turn up by chance`);
+  for (const n of r.notes) {
+    if (n.kind === 'weekend' && !n.holds) out.push(`${n.text}, when pain tends to run higher anyway`);
+    if (n.kind === 'colog') out.push(`${n.text}, so it’s hard to tell which matters`);
+    if (n.kind === 'lapse') out.push(n.text);
+    if (n.kind === 'before' && n.item.n < 10 && n.item.k / n.item.n >= 0.8) out.push(result.flares.length === 1 ? 'Only one flare so far' : `Only ${n.item.n} high-pain days so far`);
+  }
+  return out.slice(0, 3);
+}
+/** Notes the reasons already say, so the card doesn't say them twice. */
+export const REASON_NOTES = n => (n.kind === 'weekend' && !n.holds) || n.kind === 'colog' || n.kind === 'lapse';
