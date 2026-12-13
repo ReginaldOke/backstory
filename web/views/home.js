@@ -223,13 +223,15 @@ function NoticeSlot(ctx) {
       }));
     }
     // Something worth doing now (still too long when sitting goes with pain, a stressor above its usual,
-    // pain climbing): tapping it opens the chart in 3D on now; the button starts a routine
+    // pain climbing): tapping it opens the chart in 3D on now
     const live = liveNow();
     if (live && R.settings().liveDismissed !== live.key) {
       const routine = R.routines.onHome();
       want.set('l', () => notice('l', {
         title: live.title, body: live.body, dot: 'bad', open: card => openLens({ from: card, focus: 'now' }),
-        actions: routine ? [{ label: 'Start routine', primary: true, run: () => { location.hash = `#/routine/${routine.id}/run`; } }] : [],
+        // Something above its usual gets a way to see what it's done before; a routine is for sitting and climbing pain
+        actions: live.factorId ? [{ label: 'See pattern', primary: true, run: () => { location.hash = `#/factor/${live.factorId}`; } }]
+          : routine ? [{ label: 'Start routine', primary: true, run: () => { location.hash = `#/routine/${routine.id}/run`; } }] : [],
         onClose: () => { R.setSettings({ liveDismissed: live.key }); update(); },
       }));
     }
@@ -693,9 +695,13 @@ function patternsCard(today) {
   const leads = insights.length ? insights
     : Math.abs(top.delta) >= 0.5 ? [{ title: `${top.delta > 0 ? 'More' : 'Less'} pain ${top.phrase}`, href: top.href, bad: top.delta > 0 }] : [];
   const warn = headsUp(factors, data, today);
-  const above = leads.length || warn;
+  // The heads-up already says this item goes with more pain, so a pattern about it alone isn't repeated below
+  const id = warn && String(warn.factorId).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const same = warn && new RegExp(`^#/(factor/${id}|insight/(lag\\.${id}\\.\\d+|week\\.${id}))$`);
+  const listed = same ? leads.filter(x => !same.test(x.href)) : leads;
+  const above = listed.length || warn;
   return h('section', { class: 'card glass patterns' },
-    above ? h('div', { class: 'findings' }, head, warn, leads.map(findingRow),
+    above ? h('div', { class: 'findings' }, head, warn?.el, listed.map(findingRow),
       found.length > 3 ? h('a', { class: 'all-patterns', href: '#/patterns' }, `All ${found.length} patterns`, h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')) : null) : head,
     h('div', { class: 'pat-head' }, h('span', {}),
       h('span', { class: 'pat-axis', 'aria-hidden': 'true' }, h('small', {}, '← Less pain'), h('small', {}, 'More pain →'))),
@@ -717,12 +723,12 @@ function headsUp(factors, data, today) {
   if (!risk) return null;
   const f = risk.factor;
   const nudge = SITTING.test(f.name) && !R.settings().reminder.enabled;
-  return h('div', { class: 'heads-up' },
+  return { factorId: f.id, el: h('div', { class: 'heads-up' },
     h('a', { class: 'finding', href: `#/factor/${f.id}` },
       h('i', { class: 'finding-dot bad', 'aria-hidden': 'true' }),
       h('span', { class: 'grow' }, h('span', { class: 'finding-title' }, `${f.name} is linked to more back pain`), h('small', {}, risk.amount === false ? 'You’ve done it the last two days.' : 'You’ve had more than usual the last two days.')),
       h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')),
-    nudge ? h('button', { type: 'button', class: 'btn small glass', onclick: openReminderSheet }, 'Turn on move nudges') : null);
+    nudge ? h('button', { type: 'button', class: 'btn small glass', onclick: openReminderSheet }, 'Turn on move nudges') : null) };
 }
 
 // How each of the check-in's scores reads in a sentence

@@ -330,8 +330,8 @@ export function liveSignal({ story, risks = [], stillMin = null, movedAt = null,
   if (risk) {
     const line = story.lines.find(l => l.id === risk.factor.id);
     return {
-      key: `risk.${risk.factor.id}.${today}`, kind: 'risk', lineId: line?.id,
-      title: `${risk.factor.name} is above your usual`, body: 'Two check-ins running. That’s come before worse pain for you. A routine today can help.', note: 'Up two check-ins running',
+      key: `risk.${risk.factor.id}.${today}`, kind: 'risk', lineId: line?.id, factorId: risk.factor.id,
+      title: `${risk.factor.name} is above your usual`, body: 'Two check-ins running. That’s come before worse pain for you.', note: 'Up two check-ins running',
     };
   }
   const logged = story.days.filter(d => d.pain != null).slice(-3);
