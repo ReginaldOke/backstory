@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
-import { analyse, seeded, readableCut, cutWords, quantile, spearman } from '../web/lib/engine.js';
+import { analyse, seeded, readableCut, cutWords, quantile, spearman, bh, hyperTail } from '../web/lib/engine.js';
 
 // ---------- Synthetic diaries ----------
 // 60 days from a Monday, pain around 3 with some noise, and items planted with known effects.
@@ -30,7 +30,8 @@ function diary(seed, items, effect, { days = 60, noise = 1 } = {}) {
 const run = ({ data, factors }) => analyse(data, factors, { today: day(59) });
 const subject = (r, id) => r.subjects.find(s => s.id === id);
 const half = rand => (rand() < 0.5 ? 1 : 0);
-const atLeast = (c, level) => ['Not enough data', 'Weak', 'Moderate', 'Strong'].indexOf(c) >= ['Not enough data', 'Weak', 'Moderate', 'Strong'].indexOf(level);
+const TIERS = ['Not enough data', 'Weak', 'Worth watching', 'Moderate', 'Strong'];
+const atLeast = (c, level) => TIERS.indexOf(c) >= TIERS.indexOf(level);
 
 test('a same-day effect of a point is found, on the same day', () => {
   let hits = 0;
@@ -98,17 +99,58 @@ test('an effect that belongs to another item logged on the same days is noted', 
   assert.ok(noted >= 6, `noted or dropped in ${noted} of 8`);
 });
 
-test('a factor with no effect reaches Moderate in no more than a tenth of diaries', () => {
-  let moderate = 0;
-  const seeds = 60;
-  for (let seed = 0; seed < seeds; seed++) {
-    const r = run(diary(`null${seed}`, [
-      { id: 'yes', on: (i, rand) => half(rand) },
-      { id: 'mins', measureType: 'minutes', on: (i, rand) => (rand() < 0.7 ? 30 * (1 + Math.floor(rand() * 8)) : 0) },
-    ], () => 0));
-    for (const id of ['yes', 'mins']) if (subject(r, id).headline) moderate++;
+// The null rate: items with no effect at all, of each kind, in diaries of 46 and 60 days
+for (const len of [46, 60]) {
+  test(`a factor with no effect is Worth watching in at most a fifth of ${len}-day diaries, and Moderate in at most a tenth`, () => {
+    const seeds = 60, tiers = { watch: 0, moderate: 0, all: 0 };
+    for (let seed = 0; seed < seeds; seed++) {
+      const d = diary(`null${len}.${seed}`, [
+        { id: 'yes', on: (i, rand) => half(rand) },
+        { id: 'rare', on: (i, rand) => (rand() < 0.2 ? 1 : 0) },
+        { id: 'mins', measureType: 'minutes', on: (i, rand) => (rand() < 0.7 ? 30 * (1 + Math.floor(rand() * 8)) : 0) },
+        { id: 'count', measureType: 'count', on: (i, rand) => (rand() < 0.6 ? 1 + Math.floor(rand() * 4) : 0) },
+      ], () => 0, { days: len });
+      const r = analyse(d.data, d.factors, { today: day(len - 1) });
+      for (const s of r.subjects) {
+        tiers.all++;
+        if (atLeast(s.confidence, 'Worth watching')) tiers.watch++;
+        if (atLeast(s.confidence, 'Moderate')) tiers.moderate++;
+      }
+    }
+    assert.ok(tiers.watch / tiers.all <= 0.2, `${tiers.watch} of ${tiers.all} null factors reached Worth watching`);
+    assert.ok(tiers.moderate / tiers.all <= 0.1, `${tiers.moderate} of ${tiers.all} null factors reached Moderate`);
+  });
+}
+
+test('a smaller effect that misses Moderate can still be Worth watching, said with its days', () => {
+  let watched = 0;
+  for (let seed = 0; seed < 8; seed++) {
+    const r = run(diary(`mid${seed}`, [{ id: 'x', on: (i, rand) => (rand() < 0.25 ? 1 : 0) }], (i, a) => (i > 0 ? a.get('x')[i - 1] * 0.7 : 0) + a.get('x')[i] * 0.5));
+    const s = subject(r, 'x');
+    if (atLeast(s.confidence, 'Worth watching')) watched++;
   }
-  assert.ok(moderate / (seeds * 2) <= 0.1, `${moderate} of ${seeds * 2} null factors reached Moderate`);
+  assert.ok(watched >= 5, `Worth watching or better in ${watched} of 8`);
+});
+
+test('false discovery rate and the high-pain count', () => {
+  assert.deepEqual(bh([0.01, 0.04, 0.03, 0.5]).map(q => Math.round(q * 1000) / 1000), [0.04, 0.053, 0.053, 0.5]);
+  // 5 high-pain days among 46, an item near 40 of them: all 5 is likely by chance alone
+  assert.ok(hyperTail(5, 46, 40, 5) > 0.4);
+  // Near only 10 days, yet before all 5: unlikely by chance
+  assert.ok(hyperTail(5, 46, 10, 5) < 0.001);
+});
+
+test('two items that move together count as one, under the one with more days', () => {
+  const { data, factors } = diary('merge', [
+    { id: 'a', measureType: 'minutes', on: (i, rand) => (rand() < 0.8 ? 30 * (1 + Math.floor(rand() * 6)) : 0) },
+  ], (i, m) => m.get('a')[i] / 60);
+  // b: a's minutes give or take a little, logged on fewer days
+  data.factorLogs.filter(l => l.factorId === 'a' && l.date > day(4)).forEach((l, k) => data.factorLogs.push({ ...l, id: `b${k}`, factorId: 'b', value: l.value + (k % 3) * 5 }));
+  factors.push({ id: 'b', name: 'b', role: 'trigger', measureType: 'minutes' });
+  const r = run({ data, factors });
+  assert.equal(subject(r, 'b').mergedInto, 'a');
+  assert.ok(!r.findings.some(f => f.subject === 'b'));
+  assert.ok(subject(r, 'a').notes.some(n => n.kind === 'merged'));
 });
 
 test('a factor logged three times says not enough data', () => {
@@ -176,21 +218,39 @@ test('regression: the 46-day export', { skip: !existsSync(FILE) && 'export not p
   assert.ok(sit.threshold && sit.threshold.cut >= 390 && sit.threshold.cut <= 450, JSON.stringify(sit.threshold));
   assert.equal(Math.round(sit.threshold.meanWith * 10) / 10, 3.0);
   assert.ok(Math.abs(sit.threshold.meanWithout - 2.0) <= 0.2);
-  assert.ok(sit.notes.some(n => n.kind === 'before' && /5 of 5/.test(n.text)));
+  assert.ok(sit.notes.some(n => n.kind === 'before' && /Came before 5 of 5 high-pain days/.test(n.text)));
   assert.deepEqual([0, 1, 2].map(l => Math.round(sit.lags[l].diff * 10) / 10), [0.1, 0.1, 0.6]);
 
-  // Driving: about -0.75 the next day; a relabel offered only if it reaches Moderate
+  // Driving: about -0.75 the next day, Worth watching, with the offer to move it to helpers
   const drive = by('Driving');
   assert.ok(Math.abs(drive.lags[1].diff + 0.75) < 0.05);
-  assert.equal(drive.notes.some(n => n.kind === 'relabel'), !!drive.headline && drive.headline.diff < 0);
+  assert.equal(drive.headline.confidence, 'Worth watching');
+  assert.equal(drive.headline.lag, 1);
+  assert.ok(drive.notes.some(n => n.kind === 'relabel' && n.to === 'helper'));
 
-  // Drinking: 3 or more the same day about 2.6 against 1.9, and weekend-heavy
+  // Long sitting over 7 h: Worth watching, and before all 5 high-pain days, as it is most days
+  assert.equal(sit.headline.confidence, 'Worth watching');
+  assert.equal(sit.headline.type, 'threshold');
+  assert.equal(r.before.length, 0);
+
+  // Drinking: 3 or more the same day about 2.6 against 1.9, Worth watching, and weekend-heavy
   const drink = by('Drinking');
   assert.equal(drink.threshold.words, '3 or more');
   assert.equal(drink.threshold.lag, 0);
   assert.equal(Math.round(drink.threshold.meanWith * 10) / 10, 2.6);
   assert.equal(Math.round(drink.threshold.meanWithout * 10) / 10, 1.9);
+  assert.equal(drink.headline.confidence, 'Worth watching');
   assert.ok(drink.notes.some(n => n.kind === 'weekend'));
+
+  // Guitar over 55 min has only 4 days on its side, so it stays a plain comparison
+  assert.ok(!by('Guitar').headline && r.unclear.includes(by('Guitar')));
+  // Steps and walking distance are one thing measured twice
+  assert.ok(by('Steps').mergedInto || by('Walking distance').mergedInto);
+  // Nothing is confident at 46 days once everything looked at is counted
+  assert.ok(!r.subjects.some(s => atLeast(s.confidence, 'Moderate')));
+  // Findings by evidence: the tier, then days
+  const ns = r.findings.map(f => f.n);
+  assert.deepEqual(ns, [...ns].sort((a, b) => b - a));
 
   // Where it hurt: the left lower back eases between halves; the left foot only in the first half
   const left = r.regions.find(x => x.id === 'lower_back_left');
@@ -220,7 +280,7 @@ test('every screen draws the same numbers: list rows, the card and the words com
     assert.equal(s.shown, s.headline);
     const row = rows.find(x => x.id === `subject.${s.id}`);
     assert.equal(row.title, subjectTitle(s));
-    assert.equal(row.meta, meta(s.headline.nWith, s.headline.lag));
+    assert.equal(row.meta, meta(s.headline.nWith, s.headline.lag, s.headline.confidence));
     assert.ok(subjectSentence(s).includes((Math.round(s.headline.meanWith * 10) / 10).toFixed(1)));
   }
   assert.ok(rows.some(x => x.id === 'subject.sit' && x.bad) && rows.some(x => x.id === 'subject.walk' && !x.bad));
@@ -228,4 +288,9 @@ test('every screen draws the same numbers: list rows, the card and the words com
   const c = { a: { name: 'Long sitting' }, b: { name: 'Yoga' }, means: { both: 2.9, aOnly: 3.3, bOnly: 2.7, neither: 2.1 }, extra: -1.2, confidence: 'Strong', cells: { both: 9 } };
   assert.deepEqual(pairSides(c).slice(0, 2), ['Long sitting', 'Yoga']);
   assert.equal(pairTitle(c), 'Long sitting goes with less pain on days with yoga');
+  // Gaps as a share of the other side, in points where that side is under 1
+  const { gapWords } = await import('../web/lib/engine-words.js');
+  assert.equal(gapWords(-1.2, 5.5), '−22%');
+  assert.equal(gapWords(0.6, 2.1), '+29%');
+  assert.equal(gapWords(0.4, 0.5), '+0.4');
 });

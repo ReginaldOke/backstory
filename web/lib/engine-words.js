@@ -1,6 +1,7 @@
 // The engine's results in words, one template per kind of finding, so every screen says the same thing.
-// Strong results use plain wording ("goes with"), Moderate ones hedge ("may go with"), Weak ones never make
-// a claim. No percentages: point differences, with the days behind them. Pure, tested in test/engine.test.js.
+// Strong results use plain wording ("goes with"), Moderate and Worth watching ones hedge ("may go with"),
+// Weak ones never make a claim. Gaps read as a share of the other side's pain ("+27%"), or in points where
+// that side is under 1 and a share would run away. Pure, tested in test/engine.test.js.
 
 export const LAG_WORDS = ['same day', 'next day', 'two days later'];
 const LAG_TAIL = ['', ' the next day', ' two days later'];
@@ -12,11 +13,20 @@ export const pts = v => (v == null ? '–' : (Math.round(v * 10) / 10).toFixed(1
 export const signed = v => (v == null ? '–' : `${Math.round(v * 10) / 10 > 0 ? '+' : Math.round(v * 10) / 10 < 0 ? '−' : ''}${Math.abs(Math.round(v * 10) / 10).toFixed(1)}`);
 export const days = n => `${n} ${n === 1 ? 'day' : 'days'}`;
 export const verb = c => (c === 'Strong' ? 'goes with' : 'may go with');
-/** The quiet label: "Strong", "Moderate", "Weak", "Not enough data yet". */
-export const confidenceWord = c => (c === 'Not enough data' ? 'Not enough data yet' : c);
+/** The quiet label: "Strong", "Moderate", "Worth watching", "No clear link", "Not enough data yet". */
+export const confidenceWord = c => (c === 'Not enough data' ? 'Not enough data yet' : c === 'Weak' ? 'No clear link' : c);
+/** A gap as a share of the pain it's measured against: "+27%", "−40%"; in points ("+0.6") where that's under 1. */
+export function gapWords(diff, base) {
+  if (diff == null) return '–';
+  if (base == null || base < 1) return signed(diff);
+  const v = Math.round((diff / base) * 100);
+  return `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)}%`;
+}
+/** A comparison's gap: gapWords on its own two sides. */
+export const gap = x => gapWords(x?.diff, x?.meanWithout);
 
-/** The row name, saying which way: "Long sitting", "Better sleep", "More steps". */
-export const rowName = r => (r.kind === 'factor' && r.measure !== 'score' ? r.name : r.up);
+/** The row name, saying which way: "Long sitting", "Better sleep", "More steps"; Health values by name. */
+export const rowName = r => ((r.kind === 'factor' && r.measure !== 'score') || r.kind === 'health' ? r.name : r.up);
 
 /** What the gap is about, as a phrase: "over 7 h of long sitting", "drinking 3 or more times", "better sleep". */
 export function about(r, x = r.shown) {
@@ -62,8 +72,11 @@ export function subjectSentence(r, x = r.shown) {
   return `Pain averaged ${a} ${on} ${what}, against ${b} ${other}.`;
 }
 
-/** The small line under a finding: "23 days · next day". */
-export const meta = (n, lag) => [days(n), lag != null ? LAG_WORDS[lag] : null].filter(Boolean).join(' · ');
+/** The small line under a finding: "Worth watching · 23 days · next day". */
+export const meta = (n, lag, confidence = null) => [confidence, days(n), lag != null ? LAG_WORDS[lag] : null].filter(Boolean).join(' · ');
+/** Notes as short clauses for a list, two at most: "often on Fridays and Saturdays". Moving it to helpers isn't one. */
+export const noteClauses = r => r.notes.filter(n => n.kind !== 'relabel' && n.text && n.short !== null)
+  .map(n => n.short ?? n.text[0].toLowerCase() + n.text.slice(1)).slice(0, 2);
 
 /**
  * A pair, read from whichever side shows the extra: "Long sitting may go with less pain on days with yoga".
@@ -94,10 +107,10 @@ export function findingRows(result) {
   for (const f of result.findings) {
     if (f.kind === 'subject') {
       const r = f.r, x = r.headline;
-      rows.push({ id: f.id, title: subjectTitle(r, x), href: r.href, bad: x.diff > 0, kind: x.lag ? 'lag' : x.diff > 0 ? 'together' : 'apart', meta: meta(x.nWith, x.lag), confidence: x.confidence });
+      rows.push({ id: f.id, title: subjectTitle(r, x), href: r.href, bad: x.diff > 0, kind: x.lag ? 'lag' : x.diff > 0 ? 'together' : 'apart', meta: meta(x.nWith, x.lag, x.confidence), confidence: x.confidence, notes: noteClauses(r) });
     } else if (f.kind === 'pair') {
       const c = f.c;
-      rows.push({ id: f.id, title: pairTitle(c), href: `#/insight/${c.id}`, bad: c.extra > 0, kind: 'combo', meta: pairMeta(c), confidence: c.confidence });
+      rows.push({ id: f.id, title: pairTitle(c), href: `#/insight/${c.id}`, bad: c.extra > 0, kind: 'combo', meta: `${c.confidence} · ${pairMeta(c)}`, confidence: c.confidence });
     }
   }
   for (const b of result.before) {

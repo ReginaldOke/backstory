@@ -580,7 +580,7 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
       h('h2', {}, 'Chart data'),
       h('div', { class: 'data-list' }, drawn.map(l => h('label', { class: 'data-row' },
         h('i', { class: 'data-swatch', style: `--c:${hue.get(l.id)}`, 'aria-hidden': 'true' }),
-        h('span', { class: 'grow' }, l.name, l.sure ? h('span', { class: 'hint block' }, `${l.sure} link with pain`) : null),
+        h('span', { class: 'grow' }, l.name, l.sure ? h('span', { class: 'hint block' }, l.sure === 'Worth watching' ? 'Worth watching' : `${l.sure} link with pain`) : null),
         h('input', {
           type: 'checkbox', class: 'switch', checked: (targets.get(l.id) ?? 0) >= 0.5, 'aria-label': `Show ${l.name}`,
           onchange: e => { e.target.checked ? pinned.add(l.id) : pinned.delete(l.id); keyOn.delete(l.id); if (e.target.checked) keyOff.delete(l.id); else keyOff.add(l.id); R.setSettings({ lensPinned: [...pinned] }, { quiet: true }); legendKey = ''; leadTo(400); },

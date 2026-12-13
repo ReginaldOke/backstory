@@ -8,7 +8,7 @@ import { pdfDoc, wrap, measure } from './pdf.js';
 
 export const DISCLAIMER = 'All figures are self-reported. Differences are associations only and do not establish cause. This summary contains no diagnosis.';
 const SYMPTOMS = [[/tingl/i, 'tingling'], [/numb/i, 'numbness'], [/pins and needles/i, 'pins and needles'], [/\bweak(ness)?\b/i, 'weakness'], [/bladder/i, 'bladder changes'], [/bowel/i, 'bowel changes']];
-const RANK = { Strong: 3, Moderate: 2, Weak: 1 };
+const RANK = { Strong: 4, Moderate: 3, 'Worth watching': 2, Weak: 1 };
 const listWords = xs => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`);
 const lower = n => (/^[A-Z][a-z]*(?![A-Za-z]*[A-Z])\b/.test(n) ? n[0].toLowerCase() + n.slice(1) : n);
 const days = n => `${n} ${n === 1 ? 'day' : 'days'}`;
@@ -91,11 +91,11 @@ export function clinicianModel(data, factors, { today, from = null, name = '', d
     });
   }
 
-  // Activities against pain: Strong and Moderate results only, surest first
-  const acts = r.subjects.filter(s => s.kind !== 'score' && !/sleep/i.test(s.id) && s.headline)
-    .sort((a, b) => RANK[b.headline.confidence] - RANK[a.headline.confidence] || Math.abs(b.headline.diff) - Math.abs(a.headline.diff)).slice(0, 8);
+  // Activities against pain: the engine's tiers (Strong, Moderate, Worth watching), surest first, then most days
+  const acts = r.subjects.filter(s => s.kind !== 'score' && !/sleep/i.test(s.id) && s.headline && !s.mergedInto)
+    .sort((a, b) => RANK[b.headline.confidence] - RANK[a.headline.confidence] || b.n - a.n).slice(0, 8);
   model.sections.push(acts.length ? {
-    kind: 'table', heading: 'Activities and exposures vs pain', sub: 'Difference in mean pain on days with the factor vs days without. Positive means higher pain.',
+    kind: 'table', heading: 'Activities and exposures vs pain', sub: `Difference in mean pain on days with the factor vs days without. Positive means higher pain. ${acts.some(s => RANK[s.headline.confidence] >= 3) ? 'Strong and Moderate passed a test for chance across everything tracked. ' : ''}${acts.some(s => s.headline.confidence === 'Worth watching') ? 'Worth watching is a consistent difference that has not passed it yet.' : ''}`.trim(),
     columns: [['Factor', 0.2], ['Days logged', 0.09], ['Typical amount', 0.16], ['Same day', 0.09], ['Next day', 0.09], ['Notes', 0.37]],
     rows: acts.map(s => [s.name, String(s.n), typical(s), signed(s.lags[0].diff), signed(s.lags[1].diff), activityNote(s)]),
   } : { kind: 'text', heading: 'Activities and exposures vs pain', lines: [`No clear associations yet (${days(n)} recorded).`] });
@@ -152,9 +152,9 @@ function typical(s) {
 
 /** One line from the engine: how sure and when, a threshold, then the first note that adds something. */
 function activityNote(s) {
-  const x = s.headline, bits = [`${x.confidence}${x.lag === 2 ? `, two days later ${signed(x.diff)}` : ''}.`];
+  const x = s.headline, bits = [`${x.confidence === 'Worth watching' ? 'Worth watching, not yet confirmed' : x.confidence}${x.lag === 2 ? `, two days later ${signed(x.diff)}` : ''}.`];
   const t = s.threshold;
-  if (t && Math.abs(t.diff) >= 0.5 && RANK[t.confidence] >= 1) bits.push(`${t.words[0].toUpperCase()}${t.words.slice(1)}: ${pts(t.meanWith)} vs ${pts(t.meanWithout)}${t.lag ? ` ${LAG_WORDS[t.lag]}` : ''}.`);
+  if (t && Math.abs(t.diff) >= 0.5 && Math.min(t.nWith, t.nWithout) >= 6) bits.push(`${t.words[0].toUpperCase()}${t.words.slice(1)}: ${pts(t.meanWith)} vs ${pts(t.meanWithout)}${t.lag ? ` ${LAG_WORDS[t.lag]}` : ''}.`);
   const note = s.notes.find(o => o.kind !== 'relabel' && o.text);
   if (note) bits.push(`${note.text}.`);
   return bits.join(' ');

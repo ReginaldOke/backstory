@@ -20,7 +20,7 @@ import { justFinished } from './routines.js';
 import { dragHandles } from './sortable.js';
 import { allPatterns, newPatterns, markPatternSeen, engineNow, engineRisks } from '../lib/pattern-list.js';
 import { CONFIDENCE } from '../lib/engine.js';
-import { rowName, LAG_WORDS } from '../lib/engine-words.js';
+import { rowName, LAG_WORDS, gapWords } from '../lib/engine-words.js';
 import { openPainMap } from './pain-map.js';
 import { calmBanner } from '../lib/milestones.js';
 import { Cheer, CHEER_TEXT, cheerPreview } from './cheer.js';
@@ -654,15 +654,14 @@ function patternsCard(today) {
       h('p', { class: 'hint' }, 'Check in to see what makes your pain better or worse.'));
   }
 
-  // Whatever goes most with pain, by the pattern engine, the same numbers as each one's own page: the
-  // surest first (Strong, then Moderate), then the biggest gaps that aren't sure yet, drawn faint. Rises
-  // above falls, each at the delay where it shows most.
+  // What goes with pain, by the pattern engine, the same numbers as each one's own page, by the weight of
+  // evidence: the tier, then the days behind it. Only things with 6+ days each side; those without a tier
+  // drawn faint. Each at the delay, or above the amount, where it shows most.
   const result = engineNow(data, factors, today);
   const sure = r => CONFIDENCE.indexOf(r.confidence);
-  const picked = result.subjects.filter(r => r.kind !== 'health' && r.shown?.diff != null && Math.abs(r.shown.diff) >= 0.05)
-    .sort((a, b) => sure(b) - sure(a) || Math.abs(b.shown.diff) - Math.abs(a.shown.diff)).slice(0, 6)
-    .map(r => ({ name: rowName(r), lag: r.shown.lag, href: r.href, delta: r.shown.diff, early: sure(r) < sure({ confidence: 'Moderate' }) }));
-  const rows = [...picked.filter(a => a.delta > 0).sort((a, b) => b.delta - a.delta), ...picked.filter(a => a.delta < 0).sort((a, b) => a.delta - b.delta)];
+  const rows = result.subjects.filter(r => !r.mergedInto && r.shown?.diff != null && Math.abs(r.shown.diff) >= 0.05 && Math.min(r.shown.nWith, r.shown.nWithout) >= 6 && (r.kind !== 'health' || r.headline))
+    .sort((a, b) => sure(b) - sure(a) || b.n - a.n).slice(0, 6)
+    .map(r => ({ name: rowName(r), lag: r.shown.lag, cut: r.shown.type === 'threshold' ? r.shown.words : null, href: r.href, delta: r.shown.diff, base: r.shown.meanWithout, early: sure(r) < sure({ confidence: 'Worth watching' }) }));
   if (!rows.length) {
     return h('section', { class: 'card glass patterns' }, head,
       h('div', { class: 'pat-list ghost', 'aria-hidden': 'true' }, [0.55, -0.4, 0.22].map(w => patRow(null, w))),
@@ -670,7 +669,9 @@ function patternsCard(today) {
   }
 
   const shown = rows;
-  const scale = Math.max(2, ...shown.map(a => Math.abs(a.delta)));
+  // Bars are as long as the share they're labelled with
+  const rel = a => a.delta / Math.max(1, a.base ?? 1);
+  const scale = Math.max(0.5, ...shown.map(a => Math.abs(rel(a))));
   // Up top: the findings that cleared the bar, each with a tiny sketch of its chart and its own page
   const found = allPatterns(data, factors, today);
   const listedFound = found.slice(0, 3);
@@ -685,7 +686,7 @@ function patternsCard(today) {
       found.length > 3 ? h('a', { class: 'all-patterns', href: '#/patterns' }, `All ${found.length} patterns`, h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')) : null) : head,
     h('div', { class: 'pat-head' }, h('span', {}),
       h('span', { class: 'pat-axis', 'aria-hidden': 'true' }, h('small', {}, '← Less pain'), h('small', {}, 'More pain →'))),
-    h('div', { class: 'pat-list' }, shown.map(a => patRow(a, (a.delta ?? 0) / scale))));
+    h('div', { class: 'pat-list' }, shown.map(a => patRow(a, rel(a) / scale))));
 }
 
 // Things you'd sit through, where a nudge to get up helps
@@ -739,12 +740,13 @@ export const SKETCH = {
 /** One factor: its name, then a bar growing out from the centre line (w is -1..1 of the half width).
     No difference to show yet (only days with it so far): a dot on the line in its role's colour. */
 function patRow(a, w) {
-  const name = h('span', { class: 'pat-name' }, a ? a.name : '', a?.lag ? h('small', { class: 'pat-lag' }, LAG_WORDS[a.lag]) : null);
+  const small = a?.cut ?? (a?.lag ? LAG_WORDS[a.lag] : null);
+  const name = h('span', { class: 'pat-name' }, a ? a.name : '', small ? h('small', { class: 'pat-lag' }, small) : null);
   const up = w > 0;
   const bar = h('span', { class: `pat-bar ${up ? 'up' : 'down'}${a?.early ? ' early' : ''}`, style: `--w:${Math.abs(w) * 100}%` },
-    a ? h('b', {}, `${up ? '+' : '−'}${Math.abs(a.delta).toFixed(1)}`) : null);
+    a ? h('b', {}, gapWords(a.delta, a.base)) : null);
   if (!a) return h('div', { class: 'pat-row' }, name, h('span', { class: 'pat-track' }, bar));
-  const label = `${a.name}: pain ${Math.abs(a.delta).toFixed(1)} ${up ? 'higher' : 'lower'}${a.lag ? `, ${LAG_WORDS[a.lag]}` : ''}${a.early ? ', not sure yet' : ''}`;
+  const label = `${a.name}${a.cut ? `, ${a.cut}` : ''}: pain ${gapWords(Math.abs(a.delta), a.base).replace('+', '')} ${up ? 'higher' : 'lower'}${a.lag ? `, ${LAG_WORDS[a.lag]}` : ''}${a.early ? ', not sure yet' : ''}`;
   // Stressors and helpers open their own page; stress, sleep and eating have none
   return h(a.href ? 'a' : 'div', { class: 'pat-row', href: a.href, 'aria-label': label }, name, h('span', { class: 'pat-track' }, bar));
 }

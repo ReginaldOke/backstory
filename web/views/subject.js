@@ -4,7 +4,7 @@
 import { h, iconButton, toast } from '../lib/ui.js';
 import * as R from '../lib/repos.js';
 import { addDays, localDate, daysBetween } from '../lib/dates.js';
-import { LAG_WORDS, pts, signed, days, sides, subjectSentence, confidenceWord } from '../lib/engine-words.js';
+import { LAG_WORDS, pts, gapWords, days, sides, subjectSentence, confidenceWord } from '../lib/engine-words.js';
 import { engineNow } from '../lib/pattern-list.js';
 import { TrendChart, PALETTES, WARM, COOL } from './chart.js';
 
@@ -32,11 +32,11 @@ export function engineCard(r, { onRelabel = null } = {}) {
   // The gap at each delay, the one drawn above picked out
   const lagStrip = h('div', { class: 'lag-strip', role: 'list' }, r.lags.map(l => h('div', {
     class: `lag-cell${l.lag === x.lag && x.type !== 'threshold' ? ' on' : ''}${l.diff == null || l.confidence === 'Not enough data' ? ' empty' : ''}`, role: 'listitem',
-  }, h('span', { class: 'hint' }, STRIP[l.lag]), h('strong', {}, l.diff == null ? '–' : signed(l.diff)))));
+  }, h('span', { class: 'hint' }, STRIP[l.lag]), h('strong', {}, gapWords(l.diff, l.meanWithout)))));
 
   // A threshold worth a line of its own, when the card isn't already about it
   const t = r.threshold;
-  const tLine = t && x.type !== 'threshold' && Math.abs(t.diff) >= 0.5 && t.confidence !== 'Not enough data'
+  const tLine = t && x.type !== 'threshold' && Math.abs(t.diff) >= 0.5 && Math.min(t.nWith, t.nWithout) >= 6
     ? h('p', { class: 'hint' }, `${cap(t.words)}: ${pts(t.meanWith)}, against ${pts(t.meanWithout)} ${t.against === 'less' ? 'with less' : 'on other days'}${t.lag ? `, ${LAG_WORDS[t.lag]}` : ''}.`) : null;
 
   const notes = r.notes.map(n => (n.kind === 'relabel'

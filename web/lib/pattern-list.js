@@ -76,7 +76,8 @@ export function engineRisks(data = R.snapshot(), factors = R.factors.all(), toda
   const out = [];
   for (const r of engineNow(data, factors, today).subjects) {
     const x = r.headline, factor = r.subject.factor;
-    if (r.kind !== 'factor' || !x || x.diff < 0.5 || !factor) continue;
+    // A heads-up is something to act on, so only Moderate or Strong, never Worth watching
+    if (r.kind !== 'factor' || !x || x.diff < 0.5 || !factor || !['Moderate', 'Strong'].includes(x.confidence)) continue;
     const amount = r.measure === 'amount';
     if (!amount && r.n >= r.nDays * 0.6) continue;
     const over = x.type === 'threshold' ? x.cut : amount ? r.typical ?? 0 : 0;

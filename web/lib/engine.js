@@ -8,20 +8,17 @@
 //   the item on day d is paired with pain on day d + L, and pairs whose later day has no check-in are dropped.
 //   Apple Health values and check-in scores only count on days that have them.
 //
-// For each item and lag 0, 1 and 2 (same day, next day, two days later)
-//   Presence: mean pain on days with it against days without (scores and Health values: their higher half of
-//     days against the lower), with a shuffle test (1,000 seeded runs) for how often chance does as well.
-//     Picking the best of three lags is itself a chance to be fooled, so each p-value is multiplied by the
-//     number of lags tried before it's judged.
-//   Dose: the user's own non-zero amounts split in thirds, mean pain in each, and Spearman's rho at each lag.
-//   Threshold: the top third against every other day, where that differs by 0.5 or more and plain presence
-//     doesn't. The cut is rounded to a readable amount ("over 7 h") and days are judged by the rounded cut.
-//   Confidence: Strong (p < 0.05, 10+ days each side, a gap of 0.5+), Moderate (p < 0.15, 6+ each side),
-//     Weak (4+ each side), else Not enough data.
-//   Headline: a threshold, else presence, else a dose trend, whichever first reaches Moderate. Weak results
-//     never headline.
-//   Checks on a Moderate or Strong headline: weekdays against weekends, and another item logged on most of
-//     the same days. Either can explain it away, which is said and lowers the confidence a step.
+// For each item: presence at lag 0, 1 and 2 (same day, next day, two days later), each readable cut of its
+// amounts at each lag, and the dose trend at each lag. Presence is mean pain on days with it against days
+// without (scores and Health values: their higher half of days against the lower). Each comparison gets a
+// seeded shuffle test (1,000 runs) with two p-values: its own, and one adjusted for every lag and cut tried
+// for that item (max-T). See analyseSubject.
+//
+// Across items: the false discovery rate is controlled with Benjamini–Hochberg on each item's adjusted p
+// (and each pair's and each high-pain run-up's), so twenty items tried at once can't make one look sure by
+// luck. Tiers (judge): Strong q < 0.05, Moderate q < 0.10, then a hedged Worth watching for a consistent
+// gap at unadjusted p < 0.15. Checks for weekends and things logged together can lower a tier.
+// Items that move together day to day (Spearman 0.7+) are judged as one, under the one with more days.
 
 import { addDays, daysBetween, parseDate } from './dates.js';
 import { DERIVED, flareEpisodes } from './analysis.js';
@@ -32,16 +29,20 @@ import { typesInUse, cleanType } from './pain-types.js';
 
 export const LAGS = [0, 1, 2];
 export const SHUFFLES = 1000;
-export const CONFIDENCE = ['Not enough data', 'Weak', 'Moderate', 'Strong'];
+export const CONFIDENCE = ['Not enough data', 'Weak', 'Worth watching', 'Moderate', 'Strong'];
 const rank = c => CONFIDENCE.indexOf(c);
 const MIN_SIDE = 4, MODERATE_SIDE = 6, STRONG_SIDE = 10;
-const STRONG_P = 0.05, MODERATE_P = 0.15, STRONG_GAP = 0.5;
-const MODERATE_GAP = 0.5;
+// q-values: Strong at 0.05, the usual bar, so about one Strong finding in twenty could be chance; Moderate
+// at 0.10, one in ten, said with a hedge. Worth watching is unadjusted and needs consistency instead
+// (judge), and is held to a null rate in the tests.
+const STRONG_Q = 0.05, MODERATE_Q = 0.10, WATCH_P = 0.15, STRONG_GAP = 0.5, WATCH_GAP = 0.5;
+const MERGE_RHO = 0.7, MERGE_DAYS = 10;
+const BEFORE_Q = 0.10;
 const THRESHOLD_GAP = 0.5;
 const WEEKEND_GAP = 0.4;
 const COLOG_SHARE = 0.6;
 const COMBO_FROM = 6, COMBO_CELL = 4, COMBO_GAP = 0.5;
-const LIFT = 1.5, LIFT_MIN = 3;
+const LIFT_MIN = 3;
 
 const mean = xs => xs.reduce((a, b) => a + b, 0) / xs.length;
 export const median = xs => { const s = [...xs].sort((a, b) => a - b), k = s.length >> 1; return s.length ? (s.length % 2 ? s[k] : (s[k - 1] + s[k]) / 2) : null; };
@@ -112,15 +113,16 @@ export function spearman(xs, ys) {
   return sxx && syy ? sxy / Math.sqrt(sxx * syy) : 0;
 }
 
-/** The label for a comparison, from its days each side, its adjusted p-value and the size of the gap. */
-export function confidenceOf(nWith, nWithout, p, gap) {
+/** The tier for a pair: from its q-value, days in its smallest cell and the size of its extra. */
+export function confidenceOf(nWith, nWithout, q, gap) {
   const small = Math.min(nWith, nWithout);
   if (small < MIN_SIDE) return 'Not enough data';
-  if (p != null && p < STRONG_P && small >= STRONG_SIDE && Math.abs(gap) >= STRONG_GAP) return 'Strong';
-  if (p != null && p < MODERATE_P && small >= MODERATE_SIDE && Math.abs(gap) >= MODERATE_GAP) return 'Moderate';
+  if (q != null && q < STRONG_Q && small >= STRONG_SIDE && Math.abs(gap) >= STRONG_GAP) return 'Strong';
+  if (q != null && q < MODERATE_Q && small >= MODERATE_SIDE && Math.abs(gap) >= STRONG_GAP) return 'Moderate';
   return 'Weak';
 }
-const lower = c => CONFIDENCE[Math.max(1, rank(c) - 1)];
+// One step down, but a check never takes Worth watching away: the note beside it says why it may not hold
+const lower = c => (rank(c) <= rank('Worth watching') ? c : CONFIDENCE[rank(c) - 1]);
 
 // ---------- What can be compared with pain ----------
 
@@ -260,12 +262,17 @@ const ranksOf = v => {
 };
 
 /**
- * How one subject goes with pain. Every comparison for it (presence, a threshold and the dose trend, each
- * at three lags) is judged in one shuffle test: the item's values are shuffled across the analysis days and
- * each run keeps the largest gap found anywhere (max-T). A result's p-value is how often a shuffle's largest
- * gap matched its own, so trying several lags and cuts can't make chance look like a pattern.
- * Returns { id, name, kind, role, measure, href, up, down, unit, n, nDays, typical, max, split, lags,
- *   dose: { cuts, thirds, rho, trend } | null, threshold, intensity, headline | null, shown, confidence, notes }.
+ * How one subject goes with pain: every comparison for it (presence at three lags, each readable cut at three
+ * lags, the dose trend at three lags), with two p-values each from the same 1,000 seeded shuffles of the
+ * item's values across the analysis days:
+ *   pRaw  how often a shuffle gave that one comparison a gap at least as big (unadjusted);
+ *   pItem how often a shuffle's largest gap anywhere among the item's comparisons was at least as big
+ *         (max-T), so looking at several lags and cuts can't by itself make chance look like a pattern.
+ * The item's own p is the smallest pItem among comparisons with 6+ days each side; analyse() then controls
+ * the false discovery rate across items and judges each one (judge, below).
+ * Returns { id, name, kind, role, measure, href, up, down, unit, n, nDays, typical, max, split, lags, comps,
+ *   p, best, dose: { cuts, thirds, rho, trend } | null, threshold, intensity } — judge adds headline, shown,
+ *   confidence and notes.
  */
 export function analyseSubject(s, ctx) {
   const { dates, pain } = ctx;
@@ -298,9 +305,9 @@ export function analyseSubject(s, ctx) {
   // Ranks for the dose trend: values across the whole domain, pain within each lag's pairs
   const xRank = ranksOf(vals);
   const yRank = pairs.map(ps => ranksOf(ps.map(p => p[1])));
-  const useDose = !!cuts.length || (s.measure !== 'yesno' && doseVals.length >= 6 && new Set(doseVals).size >= 3);
+  const useDose = t1 != null;
 
-  /** Every statistic for one arrangement of the values: [presence z × 3, each cut's z × 3, dose z × 3]. */
+  /** Every statistic for one arrangement of the values: per lag [presence z, each cut's z, dose z]. */
   const stats = v => {
     const out = [];
     for (let L = 0; L < LAGS.length; L++) {
@@ -335,7 +342,7 @@ export function analyseSubject(s, ctx) {
   const real = stats(vals);
   // The shuffles: values (with their ranks) moved across the domain's days
   const R = domain.length >= 2 * MIN_SIDE ? SHUFFLES : 0;
-  const maxes = new Float64Array(R);
+  const maxes = new Float64Array(R), as = new Float64Array(real.length);
   if (R) {
     const rand = seeded(key), order = vals.map((_, i) => i);
     const v = new Array(vals.length);
@@ -344,59 +351,55 @@ export function analyseSubject(s, ctx) {
       for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
       for (let i = 0; i < order.length; i++) { v[i] = vals[order[i]]; v.rank[i] = xRank[order[i]]; }
       let m = 0;
-      for (const z of stats(v)) if (Math.abs(z) > m) m = Math.abs(z);
+      stats(v).forEach((z, k) => { const a = Math.abs(z); if (a > m) m = a; if (a >= Math.abs(real[k]) - 1e-9) as[k]++; });
       maxes[r] = m;
     }
   }
-  const pAdj = z => (R ? (maxes.reduce((a, m) => a + (m >= Math.abs(z) - 1e-9 ? 1 : 0), 0) + 1) / (R + 1) : null);
+  const pItemOf = z => (R ? (maxes.reduce((a, m) => a + (m >= Math.abs(z) - 1e-9 ? 1 : 0), 0) + 1) / (R + 1) : null);
+  const pRawOf = k => (R ? (as[k] + 1) / (R + 1) : null);
   const per = 1 + cuts.length + (useDose ? 1 : 0);
+  const comps = [];
+  const add = (c, k) => { const side = Math.min(c.nWith, c.nWithout); const x = { ...c, side, z: real[k], pRaw: side >= MIN_SIDE ? pRawOf(k) : null, pItem: side >= MIN_SIDE ? pItemOf(real[k]) : null }; comps.push(x); return x; };
 
-  // Presence at each lag, with its family-wise p-value
+  // Presence at each lag
   const lags = LAGS.map((lag, L) => {
     const w = [], wo = [];
     for (const [i, p] of pairs[L]) (isOn(vals[i]) ? w : wo).push(p);
     const nWith = w.length, nWithout = wo.length;
-    const diff = nWith && nWithout ? mean(w) - mean(wo) : null;
-    const enough = Math.min(nWith, nWithout) >= MIN_SIDE;
-    const p = enough ? pAdj(real[L * per]) : null;
-    return { lag, nWith, nWithout, meanWith: nWith ? mean(w) : null, meanWithout: nWithout ? mean(wo) : null, diff, p, confidence: enough ? confidenceOf(nWith, nWithout, p, diff) : 'Not enough data' };
+    const c = add({ type: 'presence', lag, nWith, nWithout, meanWith: nWith ? mean(w) : null, meanWithout: nWithout ? mean(wo) : null, diff: nWith && nWithout ? mean(w) - mean(wo) : null }, L * per);
+    return { lag, nWith, nWithout, meanWith: c.meanWith, meanWithout: c.meanWithout, diff: c.diff, p: c.pRaw, confidence: c.side >= MIN_SIDE ? 'Weak' : 'Not enough data' };
   });
-  const bestLag = lags.reduce((a, b) => better(a, b), null);
 
-  // The threshold: the cut and lag with the largest gap, kept where it's 0.5 or more and plain presence isn't
+  // Dose: mean pain in each third at each lag, and Spearman's rho at each lag
+  let dose = null;
+  const thirdsAt = L => [[-Infinity, t1], [t1, t2], [t2, Infinity]].map(([lo, hi]) => {
+    const ps = pairs[L].filter(([i]) => { const v = vals[i]; return (s.measure === 'score' || v > 0) && v > lo && v <= hi; }).map(p => p[1]);
+    return { lo, hi, n: ps.length, mean: ps.length ? mean(ps) : null };
+  });
+  if (useDose) {
+    const thirds = LAGS.map((_, L) => thirdsAt(L));
+    const rho = pairs.map(ps => (ps.length >= 6 ? spearman(ps.map(([i]) => vals[i]), ps.map(p => p[1])) : null));
+    dose = { cuts: [t1, t2], thirds: thirds[0], thirdsAt: thirds, rho };
+    LAGS.forEach((lag, L) => {
+      const lo = thirds[L][0], hi = thirds[L][2];
+      if (rho[L] == null || lo.mean == null || hi.mean == null) return;
+      add({ type: 'dose', lag, primary: L === 0, rho: rho[L], diff: hi.mean - lo.mean, meanWith: hi.mean, meanWithout: lo.mean, nWith: hi.n, nWithout: lo.n }, L * per + per - 1);
+    });
+    const trends = comps.filter(c => c.type === 'dose');
+    if (trends.length) dose.trend = trends.reduce((a, b) => (Math.abs(b.rho) > Math.abs(a.rho) ? b : a));
+  }
+
+  // Thresholds: each cut at each lag, worth saying where it's a real step up from plain presence
   let threshold = null;
   for (let L = 0; L < LAGS.length; L++) cuts.forEach((c, k) => {
     const w = [], wo = [];
     for (const [i, p] of pairs[L]) { if (amount && !(vals[i] > 0)) continue; (vals[i] > c ? w : wo).push(p); }
     if (Math.min(w.length, wo.length) < MIN_SIDE) return;
-    const diff = mean(w) - mean(wo), z = real[L * per + 1 + k];
-    const plain = lags[L].diff;
-    // A threshold is worth saying where it's a real step up from plain presence, not the same gap again
+    const diff = mean(w) - mean(wo), plain = lags[L].diff;
     if (Math.abs(diff) < THRESHOLD_GAP || (plain != null && Math.sign(plain) === Math.sign(diff) && Math.abs(plain) >= THRESHOLD_GAP && Math.abs(diff) < Math.abs(plain) + 0.3)) return;
-    if (threshold && Math.abs(z) <= Math.abs(threshold.z)) return;
-    const p = pAdj(z);
-    threshold = { lag: LAGS[L], cut: c, words: cutWords(c, s), z, diff, meanWith: mean(w), meanWithout: mean(wo), nWith: w.length, nWithout: wo.length, p, confidence: confidenceOf(w.length, wo.length, p, diff), against: amount ? 'less' : 'rest' };
+    const x = add({ type: 'threshold', lag: LAGS[L], cut: c, primary: L === 0, words: cutWords(c, s), diff, meanWith: mean(w), meanWithout: mean(wo), nWith: w.length, nWithout: wo.length, against: amount ? 'less' : 'rest' }, L * per + 1 + k);
+    if (!threshold || Math.abs(x.z) > Math.abs(threshold.z)) threshold = x;
   });
-
-  // Dose: mean pain in each third, rank correlation at each lag, and the trend at its strongest lag
-  let dose = null;
-  if (useDose && t1 != null) {
-    const thirds = [[-Infinity, t1], [t1, t2], [t2, Infinity]].map(([lo, hi]) => {
-      const ps = domain.filter(d => { const v = s.value(d); return (s.measure === 'score' || v > 0) && v > lo && v <= hi; }).map(d => pain.get(d));
-      return { lo, hi, n: ps.length, mean: ps.length ? mean(ps) : null };
-    });
-    const rho = pairs.map(ps => (ps.length >= 6 ? spearman(ps.map(([i]) => vals[i]), ps.map(p => p[1])) : null));
-    dose = { cuts: [t1, t2], thirds, rho };
-    let bestL = null;
-    rho.forEach((r, L) => { if (r != null && (bestL == null || Math.abs(r) > Math.abs(rho[bestL]))) bestL = L; });
-    if (bestL != null) {
-      const z = real[bestL * per + per - 1], p = pAdj(z);
-      const lo = thirds[0], hi = thirds[2];
-      const diff = lo.mean != null && hi.mean != null ? hi.mean - lo.mean : null;
-      dose.trend = { lag: LAGS[bestL], rho: rho[bestL], p, diff, meanWith: hi.mean, meanWithout: lo.mean, nWith: hi.n, nWithout: lo.n,
-        confidence: diff == null ? 'Not enough data' : confidenceOf(hi.n, lo.n, p, diff) };
-    }
-  }
 
   // Effort, for items logged with how hard: easy to moderate against hard, the same day
   let intensity = null;
@@ -406,15 +409,66 @@ export function analyseSubject(s, ctx) {
     if (w.length && wo.length) intensity = { nWith: w.length, nWithout: wo.length, meanWith: mean(w), meanWithout: mean(wo), diff: mean(w) - mean(wo) };
   }
 
-  // The headline: a threshold, else presence, else the dose trend, whichever reaches Moderate first
-  const moderate = x => x && rank(x.confidence) >= rank('Moderate');
-  let headline = moderate(threshold) ? { type: 'threshold', ...threshold } : moderate(bestLag) ? { type: 'presence', ...bestLag } : moderate(dose?.trend) ? { type: 'dose', ...dose.trend } : null;
+  // The item's own p-value: its best comparison with enough days each side, adjusted within the item
+  const testable = comps.filter(c => c.side >= MODERATE_SIDE && c.pItem != null);
+  const best = testable.length ? testable.reduce((a, b) => (b.pItem < a.pItem || (b.pItem === a.pItem && Math.abs(b.z) > Math.abs(a.z)) ? b : a)) : null;
+  const logged = domain.filter(d => s.value(d) > 0);
 
-  // Checks, as the brief for them says: weekends on the headline and on a threshold, and another item logged on
-  // most of the same days on the headline. Either can explain a gap away; that's said, and costs a step.
-  const notes = [];
-  const testOf = x => (x.type === 'threshold' ? d => s.value(d) > x.cut : d => isOn(s.value(d)));
-  const daysOf = x => (x.type === 'threshold' && amount ? domain.filter(d => s.value(d) > 0) : domain);
+  return {
+    id: s.id, name: s.name, kind: s.kind, role: s.role, measure: s.measure, href: s.href, up: s.up, down: s.down, unit: s.unit, subject: s,
+    n: s.measure === 'score' ? domain.length : logged.length, nDays: domain.length, domain, logged,
+    typical: nonzero.length ? median(nonzero) : null, max: nonzero.length ? Math.max(...nonzero) : null, split, isOn,
+    lags, comps, best, p: best?.pItem ?? null, q: null, dose, threshold, intensity,
+    headline: null, shown: null, confidence: comps.some(c => c.side >= MIN_SIDE) ? 'Weak' : 'Not enough data', notes: [],
+  };
+}
+
+/**
+ * Does a comparison hold up beyond its own lag and cut? Presence and the dose trend: the same direction at a
+ * neighbouring lag, at least a third the size. A threshold (picked from several cuts, so easier to be fooled
+ * by): the same direction, at least a third the size, in both the earlier and the later half of the days.
+ */
+export function consistent(r, c, ctx) {
+  const same = o => o.diff != null && Math.sign(o.diff) === Math.sign(c.diff) && Math.abs(o.diff) >= Math.abs(c.diff) / 3;
+  if (c.type === 'presence') return r.lags.some(l => Math.abs(l.lag - c.lag) === 1 && same(l));
+  if (c.type === 'dose') return r.comps.some(o => o.type === 'dose' && Math.abs(o.lag - c.lag) === 1 && Math.sign(o.rho) === Math.sign(c.rho) && Math.abs(o.rho) >= Math.abs(c.rho) / 3);
+  const days = r.measure === 'amount' ? r.domain.filter(d => r.subject.value(d) > 0) : r.domain;
+  const mid = ctx.dates[Math.floor(ctx.dates.length / 2)];
+  return [days.filter(d => d < mid), days.filter(d => d >= mid)].every(part => {
+    const h = comparePain(part, ctx.pain, d => r.subject.value(d) > c.cut, c.lag);
+    return h.nWith >= 2 && h.nWithout >= 2 && same(h);
+  });
+}
+
+/**
+ * The tier for one item, once its q-value is known, and the checks and notes that go with it.
+ *   Strong: q < 0.05, 10+ days each side, a gap of 0.5+.
+ *   Moderate: q < 0.10, 6+ days each side, a gap of 0.5+.
+ *   Worth watching: not either of those, but a comparison with 6+ days each side, a gap of 0.5+, an
+ *     unadjusted p under 0.15 and the same direction beyond its own lag or cut (consistent, above). It's said
+ *     with a hedge and its days, never as a finding to act on alone; test/engine.test.js holds a factor with
+ *     no effect to reaching it in at most a fifth of diaries.
+ * Checks: weekdays against weekends, and another item logged on most of the same days. Either can explain a
+ * gap away; that's said, and costs a step (Worth watching keeps its place, with the note beside it).
+ */
+function judge(r, ctx) {
+  const s = r.subject, { pain } = ctx;
+  const amount = r.measure === 'amount';
+  let headline = null;
+  const b = r.best;
+  if (b && r.q != null && Math.abs(b.diff) >= STRONG_GAP) {
+    if (r.q < STRONG_Q && b.side >= STRONG_SIDE) headline = { ...b, confidence: 'Strong' };
+    else if (r.q < MODERATE_Q && b.side >= MODERATE_SIDE) headline = { ...b, confidence: 'Moderate' };
+  }
+  if (!headline && !r.mergedInto) {
+    const watch = r.comps.filter(c => (c.type === 'presence' || c.primary) && c.side >= MODERATE_SIDE && c.pRaw != null && c.pRaw < WATCH_P && Math.abs(c.diff) >= WATCH_GAP && consistent(r, c, ctx))
+      .sort((a, b) => a.pRaw - b.pRaw || Math.abs(b.diff) - Math.abs(a.diff));
+    if (watch.length) headline = { ...watch[0], confidence: 'Worth watching' };
+  }
+
+  const notes = r.notes;
+  const testOf = x => (x.type === 'threshold' ? d => s.value(d) > x.cut : d => r.isOn(s.value(d)));
+  const daysOf = x => (x.type === 'threshold' && amount ? r.domain.filter(d => s.value(d) > 0) : r.domain);
   const weekendCheck = x => {
     if (!x || x.type === 'dose' || ctx.weekend.gap < WEEKEND_GAP || Math.min(x.nWith, x.nWithout) < MIN_SIDE) return x;
     const test = testOf(x), days = daysOf(x);
@@ -423,11 +477,15 @@ export function analyseSubject(s, ctx) {
     const usable = parts.filter(c => c.nWith >= 2 && c.nWithout >= 2);
     const total = usable.reduce((a, c) => a + c.nWith + c.nWithout, 0);
     const within = total ? usable.reduce((a, c) => a + c.diff * (c.nWith + c.nWithout), 0) / total : null;
-    if (within != null && Math.abs(within) >= Math.abs(x.diff) / 2 && Math.sign(within) === Math.sign(x.diff)) return x;
     // Weekend-heavy: on those days far more often than days in general are
     const share = parts[0].nWith / Math.max(1, parts[0].nWith + parts[1].nWith);
     const base = days.filter(we).length / Math.max(1, days.length);
     const words = weekendWords(ctx.weekend.days);
+    if (within != null && Math.abs(within) >= Math.abs(x.diff) / 2 && Math.sign(within) === Math.sign(x.diff)) {
+      // The gap holds within weekends and within weekdays, so it isn't explained away; still worth knowing
+      if (share >= 0.5 && share >= (ctx.dates.filter(we).length / ctx.dates.length) * 1.4 && !notes.some(n => n.kind === 'weekend')) notes.push({ kind: 'weekend', text: `Often on ${words}`, share, holds: true });
+      return x;
+    }
     if (!notes.some(n => n.kind === 'weekend')) notes.push({ kind: 'weekend', text: share >= 0.5 ? `Mostly on ${words}` : share >= base * 1.4 ? `Often on ${words}` : `Partly the higher pain on ${words}`, share });
     return { ...x, confidence: lower(x.confidence), within };
   };
@@ -437,7 +495,7 @@ export function analyseSubject(s, ctx) {
     for (const o of ctx.subjects) {
       if (o === s || o.kind !== 'factor' || o.measure === 'score' || !mine.length) continue;
       const share = mine.filter(d => o.value(d) > 0).length / mine.length;
-      if (share < COLOG_SHARE || domain.filter(d => o.value(d) > 0).length / domain.length > 0.85) continue;
+      if (share < COLOG_SHARE || r.domain.filter(d => o.value(d) > 0).length / r.domain.length > 0.85) continue;
       const without = comparePain(days.filter(d => !(o.value(d) > 0)), pain, test, x.lag);
       // Nearly always together, so too few days apart to tell them apart: that's said, and it costs a step too
       if (without.nWith < 3 || without.nWithout < 3) {
@@ -452,18 +510,20 @@ export function analyseSubject(s, ctx) {
     }
     return x;
   };
-  if (threshold && Math.abs(threshold.diff) >= THRESHOLD_GAP) threshold = weekendCheck(threshold);
-  if (headline) {
-    headline = headline.type === 'threshold' ? { type: 'threshold', ...threshold } : weekendCheck(headline);
-    headline = cologCheck(headline);
-    if (headline.type === 'threshold') threshold = { ...threshold, confidence: headline.confidence };
-    if (rank(headline.confidence) < rank('Moderate')) headline = null;
-  }
-  // What every screen draws: the headline, else plain presence at its best lag (a threshold has its own row)
-  const shown = headline ?? (bestLag?.diff != null ? { type: 'presence', ...bestLag } : null);
+  if (headline) headline = cologCheck(weekendCheck(headline));
+  // A threshold the card shows on a line of its own gets the weekend check too
+  if (r.threshold && headline?.type !== 'threshold' && r.threshold.side >= MODERATE_SIDE) weekendCheck({ ...r.threshold, confidence: 'Weak' });
+  if (headline?.type === 'threshold') r.threshold = headline;
+
+  // What every screen draws: the headline, else plain presence at the lag with the most to say
+  const usable = r.lags.filter(l => l.diff != null && l.confidence !== 'Not enough data');
+  const bestLag = usable.length ? usable.reduce((a, b) => ((b.p ?? 1) < (a.p ?? 1) ? b : a)) : r.lags.find(l => l.diff != null) ?? null;
+  r.headline = headline;
+  r.shown = headline ?? (bestLag ? { type: 'presence', ...bestLag } : null);
+  if (headline) r.confidence = headline.confidence;
 
   // Logged mostly early on: the result reflects that time only
-  const logged = domain.filter(d => s.value(d) > 0);
+  const { dates } = ctx, logged = r.logged;
   if (s.kind === 'factor' && logged.length >= 4 && dates.length >= 9) {
     const third = dates[Math.floor(dates.length / 3)];
     if (logged.filter(d => d < third).length / logged.length > 0.5 && logged.at(-1) < dates[Math.floor((dates.length * 2) / 3)]) {
@@ -472,30 +532,30 @@ export function analyseSubject(s, ctx) {
   }
   // Marked as one thing, acting like the other: suggest moving it
   if (s.kind === 'factor' && headline) {
-    const name = s.name;
-    if (s.role === 'trigger' && headline.diff < 0) notes.push({ kind: 'relabel', to: 'helper', text: `${name} has gone with less pain, not more.` });
-    else if (s.role === 'helper' && headline.diff > 0 && !SESSION.test(name)) notes.push({ kind: 'relabel', to: 'unsure', text: `${name} has gone with more pain, not less.` });
+    if (s.role === 'trigger' && headline.diff < 0) notes.push({ kind: 'relabel', to: 'helper', text: `${s.name} has gone with less pain, not more.` });
+    else if (s.role === 'helper' && headline.diff > 0 && !SESSION.test(s.name)) notes.push({ kind: 'relabel', to: 'unsure', text: `${s.name} has gone with more pain, not less.` });
     else if (s.role === 'unsure') notes.push({ kind: 'relabel', to: headline.diff > 0 ? 'trigger' : 'helper', text: '' });
   }
-
-  return {
-    id: s.id, name: s.name, kind: s.kind, role: s.role, measure: s.measure, href: s.href, up: s.up, down: s.down, unit: s.unit, subject: s,
-    n: s.measure === 'score' ? domain.length : logged.length, nDays: domain.length,
-    typical: nonzero.length ? median(nonzero) : null, max: nonzero.length ? Math.max(...nonzero) : null, split,
-    lags, dose, threshold, intensity, headline, shown,
-    confidence: headline?.confidence ?? (shown ? (rank(shown.confidence) >= rank('Moderate') ? 'Weak' : shown.confidence) : 'Not enough data'),
-    notes,
-  };
+  return r;
 }
 
-/** The better of two results: higher confidence, then lower p, then the earlier lag. */
-function better(a, b) {
-  if (!a) return b;
-  if (!b) return a;
-  if (rank(b.confidence) !== rank(a.confidence)) return rank(b.confidence) > rank(a.confidence) ? b : a;
-  if ((b.p ?? 1) !== (a.p ?? 1)) return (b.p ?? 1) < (a.p ?? 1) ? b : a;
-  return a;
+/** Benjamini–Hochberg q-values for a list of p-values, in the same order. */
+export function bh(ps) {
+  const m = ps.length, order = ps.map((p, i) => [p, i]).sort((a, b) => a[0] - b[0]), q = new Array(m);
+  let run = 1;
+  for (let k = m - 1; k >= 0; k--) { run = Math.min(run, (order[k][0] * m) / (k + 1)); q[order[k][1]] = run; }
+  return q;
 }
+
+/** P(X ≥ k) for X hypergeometric: k of n picked days among K marked days out of N. */
+export function hyperTail(k, N, K, n) {
+  const lc = (a, b) => (b < 0 || b > a ? -Infinity : lf(a) - lf(b) - lf(a - b));
+  let p = 0;
+  for (let x = k; x <= Math.min(n, K); x++) p += Math.exp(lc(K, x) + lc(N - K, n - x) - lc(N, n));
+  return Math.min(1, p);
+}
+const lfCache = [0];
+function lf(n) { for (let i = lfCache.length; i <= n; i++) lfCache[i] = lfCache[i - 1] + Math.log(i); return lfCache[n]; }
 
 /** Where to split a score's days into higher and lower: the value that divides them most evenly. */
 export function balancedCut(values) {
@@ -557,23 +617,51 @@ export function analyse(data, factors, { today, from = null } = {}) {
   const ctx = { dates, pain, weekend, subjects };
   out.subjects = subjects.map(s => analyseSubject(s, ctx));
 
-  // High-pain days: what came in the 48 hours before them (that day and the day before), against how often it does on any day
+  // Items that move together day to day are one thing measured twice (steps and walking distance): they're
+  // judged as one, under the one with more days, and the other points to it. Decided from the items alone,
+  // never from pain, so it can't flatter a result.
+  const movers = out.subjects.filter(r => r.kind !== 'factor' || r.measure !== 'yesno');
+  for (let i = 0; i < movers.length; i++) for (let j = i + 1; j < movers.length; j++) {
+    const a = movers[i], b = movers[j];
+    if (a.mergedInto || b.mergedInto) continue;
+    const both = a.domain.filter(d => b.subject.value(d) != null);
+    if (both.length < MERGE_DAYS) continue;
+    const xa = both.map(d => a.subject.value(d)), xb = both.map(d => b.subject.value(d));
+    if (new Set(xa).size < 3 || new Set(xb).size < 3) continue;
+    const rho = spearman(xa, xb);
+    if (rho == null || rho < MERGE_RHO) continue;
+    // Named after the one with more days; on a tie the one with more to say, its p doubled for the choice
+    const tie = a.nDays === b.nDays;
+    const [keep, drop] = tie ? ((b.p ?? 1) < (a.p ?? 1) ? [b, a] : [a, b]) : b.nDays > a.nDays ? [b, a] : [a, b];
+    if (tie && keep.p != null) keep.p = Math.min(1, keep.p * 2);
+    drop.mergedInto = keep.id;
+    keep.merged = [...(keep.merged ?? []), drop.id];
+    keep.notes.push({ kind: 'merged', text: `Moves with ${midName(drop.name)}, so they count as one`, short: `counted with ${midName(drop.name)}`, with: drop.id });
+    drop.notes.push({ kind: 'merged', text: `Moves with ${midName(keep.name)}, so they count as one`, short: `counted with ${midName(keep.name)}`, with: keep.id });
+  }
+
+  // High-pain days: what came in the 48 hours before them (that day and the day before), against how often
+  // it does on any day. How surprising that count is comes from the hypergeometric tail: drawing that many
+  // high-pain days at random, how often would this many fall near the item?
+  const beforeAll = [];
   if (out.high.dates.length >= 3) {
     for (const r of out.subjects) {
       if (r.kind !== 'factor' || r.measure === 'score') continue;
       const near = d => [d, addDays(d, -1)].some(x => r.subject.value(x) > 0);
-      const k = out.high.dates.filter(near).length;
-      const base = dates.filter(near).length / dates.length;
-      const lift = base ? k / out.high.dates.length / base : 0;
-      const item = { id: r.id, name: r.name, k, n: out.high.dates.length, base, lift };
-      if (k === item.n && k >= LIFT_MIN) r.notes.push({ kind: 'before', text: `Present before every high-pain day (${k} of ${k})` });
-      if (lift >= LIFT && k >= LIFT_MIN) out.before.push(item);
+      const k = out.high.dates.filter(near).length, n = out.high.dates.length;
+      const K = dates.filter(near).length, base = K / dates.length;
+      if (k < LIFT_MIN) continue;
+      const item = { id: r.id, name: r.name, k, n, K, N: dates.length, base, lift: base ? k / n / base : 0, p: hyperTail(k, dates.length, K, n) };
+      beforeAll.push(item);
+      const usual = base >= 0.5 && item.p >= 0.1;
+      if (k / n >= 0.6) r.notes.push({ kind: 'before', text: `Came before ${k} of ${n} high-pain days${usual ? ', as it does on most days' : ''}`, short: k === n ? `before all ${n} high-pain days${usual ? ', as on most days' : ''}` : null, item });
     }
-    out.before.sort((a, b) => b.lift - a.lift);
   }
 
-  // Pairs among the most logged items: only where the two together go beyond what each does alone
-  const pool = out.subjects.filter(r => (r.kind === 'factor' && r.measure !== 'score') || r.id === 'derived-exercise').sort((a, b) => b.n - a.n).slice(0, COMBO_FROM);
+  // Pairs among the most logged items: only where the two together go beyond what each does alone. A pair
+  // too small to test still counts in the false discovery rate, as one more thing looked at.
+  const pairPs = [];
+  const pool = out.subjects.filter(r => !r.mergedInto && ((r.kind === 'factor' && r.measure !== 'score') || r.id === 'derived-exercise')).sort((a, b) => b.n - a.n).slice(0, COMBO_FROM);
   for (let i = 0; i < pool.length; i++) for (let j = i + 1; j < pool.length; j++) {
     const a = pool[i], b = pool[j];
     if (b.id === 'derived-exercise' && SESSION.test(a.name)) continue;
@@ -585,7 +673,7 @@ export function analyse(data, factors, { today, from = null } = {}) {
     if (Object.values(cells).some(c => c.length < COMBO_CELL)) continue;
     const m = Object.fromEntries(Object.entries(cells).map(([k, v]) => [k, mean(v)]));
     const extra = m.both - (m.aOnly + m.bOnly - m.neither);
-    if (Math.abs(extra) < COMBO_GAP) continue;
+    if (Math.abs(extra) < COMBO_GAP) { pairPs.push(1); continue; }
     // Chance: shuffle pain across the days and see how often the interaction is this big
     const all = dates.map(d => pain.get(d)), labels = dates.map(d => (a.subject.value(d) > 0 ? 1 : 0) + (b.subject.value(d) > 0 ? 2 : 0));
     const rand = seeded(`engine|pair|${a.id}|${b.id}|${dates.length}`);
@@ -599,10 +687,20 @@ export function analyse(data, factors, { today, from = null } = {}) {
       if (Math.abs(mm[3] - (mm[1] + mm[2] - mm[0])) >= Math.abs(extra) - 1e-9) as++;
     }
     const p = (as + 1) / (SHUFFLES + 1);
-    const small = Math.min(...Object.values(cells).map(c => c.length));
-    const confidence = confidenceOf(small, small, p, extra);
-    out.combos.push({ id: `pair.${a.id}.${b.id}`, a: { id: a.id, name: a.name }, b: { id: b.id, name: b.name }, cells: Object.fromEntries(Object.entries(cells).map(([k, v]) => [k, v.length])), means: m, extra, p, confidence });
+    out.combos.push({ id: `pair.${a.id}.${b.id}`, a: { id: a.id, name: a.name }, b: { id: b.id, name: b.name }, cells: Object.fromEntries(Object.entries(cells).map(([k, v]) => [k, v.length])), means: m, extra, p, q: null, confidence: 'Weak' });
   }
+
+  // One false discovery rate across everything looked at: items, pairs and high-pain run-ups
+  const family = [
+    ...out.subjects.filter(r => !r.mergedInto && r.p != null).map(r => ({ p: r.p, set: q => { r.q = q; } })),
+    ...out.combos.map(c => ({ p: c.p, set: q => { c.q = q; } })),
+    ...pairPs.map(p => ({ p, set: () => {} })),
+    ...beforeAll.map(b => ({ p: b.p, set: q => { b.q = q; } })),
+  ];
+  bh(family.map(x => x.p)).forEach((q, i) => family[i].set(q));
+  for (const r of out.subjects) judge(r, ctx);
+  for (const c of out.combos) { const small = Math.min(...Object.values(c.cells)); c.confidence = confidenceOf(small, small, c.q, c.extra); }
+  out.before = beforeAll.filter(b => b.q < BEFORE_Q).sort((a, b) => a.p - b.p);
 
   // Flares (5+ for 2+ days), each with what was logged in the 48 hours before it started
   out.flares = flareEpisodes(entries, []).map(f => ({
@@ -639,12 +737,16 @@ export function analyse(data, factors, { today, from = null } = {}) {
     out.painTypes = [...by].map(([type, xs]) => ({ type, n: xs.length, mean: mean(xs) })).sort((a, b) => b.n - a.n);
   }
 
-  // Findings: Strong, then Moderate, biggest gap first within each
+  // Findings: by the weight of evidence, the tier, then the days behind it
   const conf = x => rank(x.confidence);
-  const fromSubjects = out.subjects.filter(r => r.headline).map(r => ({ id: `subject.${r.id}`, kind: 'subject', subject: r.id, confidence: r.headline.confidence, diff: r.headline.diff, n: Math.min(r.headline.nWith, r.headline.nWithout), r }));
+  const fromSubjects = out.subjects.filter(r => r.headline && !r.mergedInto).map(r => ({ id: `subject.${r.id}`, kind: 'subject', subject: r.id, confidence: r.headline.confidence, diff: r.headline.diff, n: Math.min(r.headline.nWith, r.headline.nWithout), r }));
   const fromCombos = out.combos.filter(c => conf(c) >= rank('Moderate')).map(c => ({ id: c.id, kind: 'pair', confidence: c.confidence, diff: c.extra, n: Math.min(...Object.values(c.cells)), c }));
-  out.findings = [...fromSubjects, ...fromCombos].sort((a, b) => conf(b) - conf(a) || Math.abs(b.diff) - Math.abs(a.diff));
-  out.thin = out.subjects.filter(r => !r.headline && r.kind !== 'health').sort((a, b) => rank(b.confidence) - rank(a.confidence) || b.n - a.n);
+  out.findings = [...fromSubjects, ...fromCombos].sort((a, b) => conf(b) - conf(a) || b.n - a.n || Math.abs(b.diff) - Math.abs(a.diff));
+  // Everything else with something to compare: 6+ days each side, but no tier
+  out.unclear = out.subjects.filter(r => !r.headline && !r.mergedInto && r.kind !== 'health' && r.shown?.diff != null && Math.min(r.shown.nWith, r.shown.nWithout) >= MODERATE_SIDE)
+    .sort((a, b) => b.n - a.n);
+  // And what hasn't enough days yet
+  out.thin = out.subjects.filter(r => !r.headline && !r.mergedInto && r.kind !== 'health' && !out.unclear.includes(r)).sort((a, b) => b.n - a.n);
   return out;
 }
 
