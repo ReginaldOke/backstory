@@ -121,7 +121,7 @@ export function CheckinDetailView(ctx) {
     h('header', { class: 'top-bar' }, back, h('a', { class: 'btn glass small', href: editHref(date) }, 'Edit')),
     h('h1', {}, title),
     h('section', { class: 'detail-scores' },
-      score('Pain', e.painScore, null, `--dot:${c.light};--dot2:${c.deep}`),
+      score('Pain', e.painScore, e.painType || null, `--dot:${c.light};--dot2:${c.deep}`),
       score('Stress', e.stressScore),
       score('Sleep', e.sleepQuality, e.sleepQuality != null ? sleepWord(e.sleepQuality) : null),
       // Eating and the user's own sliders, only where answered

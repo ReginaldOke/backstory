@@ -680,6 +680,11 @@ details.more[open] summary { margin-bottom: 10px; }
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
   -webkit-mask-composite: xor; mask-composite: exclude;
 }
+/* A sheet sits flush with the bottom of the screen and scrolls inside, so its rim is only the top edge, fading
+   down: a full outline scrolled with the content and its bottom stroke ran across the buttons */
+/* (:not(#_) only to outrank the shared rim rule, whose list includes #tabs) */
+.sheet:not(#_)::before { bottom: auto; height: 56px; padding-bottom: 0; background: linear-gradient(180deg, rgba(255, 255, 255, 0.4), rgba(255, 255, 255, 0)); }
+[data-theme="light"] .sheet:not(#_)::before { background: linear-gradient(180deg, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0)); }
 .select-card, .mini-tile, .stat, .date-pill, .marker-edit, .body3d {
   background: var(--glass-bg); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-shadow);
 }
@@ -2504,6 +2509,36 @@ button.prog-name { background: none; border: 0; padding: 0; color: inherit; font
 [data-theme="light"] .pick-row { background: rgba(255, 255, 255, 0.55); box-shadow: var(--lg-edge); }
 [data-theme="light"] .pick-row.on { background: rgba(116, 212, 192, 0.18); }
 [data-theme="light"] .pick-tick { color: #3f9f92; }
+
+/* ---------- What the pain feels like (views/pain-type.js) ---------- */
+.pain-type {
+  position: relative; display: inline-flex; align-items: center; gap: 7px; padding: 5px 12px 5px 14px; margin-top: -5px;
+  border: 0; border-radius: 999px; background: transparent; color: var(--ink-2); font: inherit; font-size: 15px; cursor: pointer;
+  transition: background .2s, transform .15s;
+}
+.pain-type::before { content: ''; position: absolute; inset: -8px -6px; } /* easier to hit than it looks */
+.pain-type .swap-chev, .pain-type-chev {
+  flex: none; width: 5px; height: 5px; margin-top: -3px;
+  border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); opacity: 0.6;
+}
+.pain-type-word { display: inline-block; }
+.pain-type:active { transform: scale(0.96); background: rgba(255, 255, 255, 0.06); }
+[data-theme="light"] .pain-type:active { background: rgba(0, 0, 0, 0.04); }
+.type-list { gap: 6px; }
+.type-row { position: relative; overflow: hidden; border-radius: 18px; transition: height .24s var(--ease-out), opacity .2s; }
+.type-row.removing { opacity: 0; }
+.type-row.lifted { overflow: visible; }
+.type-pick { position: relative; z-index: 1; min-height: 46px; padding-left: 16px; transition: width .28s cubic-bezier(.2, .9, .25, 1), transform .15s; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
+.type-row.swiping .type-pick { transition: none; }
+.type-row.lifted .type-pick { background: rgba(40, 40, 44, 0.96); box-shadow: 0 14px 34px -10px rgba(0, 0, 0, 0.7); }
+.type-del {
+  position: absolute; inset: 0 0 0 auto; width: 76px; border: 0; border-radius: 18px; background: #e5534b; color: #fff; font: inherit; font-size: 14px;
+  opacity: 0; transition: opacity .2s; cursor: pointer;
+}
+.type-row.open .type-del, .type-row.swiping .type-del { opacity: 1; }
+.type-add { gap: 8px; margin-top: 4px; }
+.type-add .glass-input { flex: 1; min-width: 0; }
+[data-theme="light"] .type-row.lifted .type-pick { background: rgba(255, 255, 255, 0.96); box-shadow: 0 14px 34px -12px rgba(40, 42, 52, 0.35); }
 
 /* ---------- Milestone cheers (views/cheer.js) ---------- */
 .move-figure.cheer { overflow: visible; }

@@ -154,7 +154,7 @@ export function sheet(build, { onClose, tall = false, full = false } = {}) {
   const y = e => (e.touches ? e.touches[0].clientY : e.clientY);
   const x = e => (e.touches ? e.touches[0].clientX : e.clientX);
   const start = e => {
-    if (closing || e.touches?.length > 1 || e.target.closest('input, textarea, select, .vslider, .sortable, .body3d, .pm-strip')) { drag = null; return; }
+    if (closing || e.touches?.length > 1 || e.target.closest('input, textarea, select, .vslider, .sortable, .body3d, .pm-strip, .type-list')) { drag = null; return; }
     drag = { x0: x(e), y0: y(e), dy: 0, active: false, samples: [] };
   };
   const move = e => {

@@ -277,7 +277,7 @@ export const checkins = {
     return S.batch(() => {
       const existing = checkins.entryFor(date);
       const fields = {
-        date, painScore: draft.pain, stressScore: draft.stress, sleepQuality: draft.sleep ?? null,
+        date, painScore: draft.pain, painType: draft.painType ?? null, stressScore: draft.stress, sleepQuality: draft.sleep ?? null,
         dietScore: draft.food ?? null, meals: (draft.meals ?? '').trim(), custom: { ...(draft.custom ?? {}) },
         notes: draft.notes.trim(), completedAt: S.nowISO(), durationSeconds: draft.durationSeconds ?? null,
       };

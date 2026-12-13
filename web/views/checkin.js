@@ -17,6 +17,8 @@ import { Cheer, CHEER_TEXT, cheerPreview } from './cheer.js';
 import { painColour } from '../lib/pain-colour.js';
 import { allPatterns, newPatterns } from '../lib/pattern-list.js';
 import { findingRow } from './home.js';
+import { defaultPainType } from '../lib/pain-types.js';
+import { painTypeButton } from './pain-type.js';
 
 // Drafts survive leaving the survey (e.g. to add a factor or log a routine) within this session
 const drafts = new Map();
@@ -37,7 +39,7 @@ function freshDraft(date) {
   }
   return {
     startedAt: Date.now(), step: 0,
-    pain: existing?.painScore ?? null, stress: existing?.stressScore ?? null,
+    pain: existing?.painScore ?? null, painType: existing ? existing.painType ?? null : defaultPainType(R.settings()), stress: existing?.stressScore ?? null,
     sleep: existing?.sleepQuality ?? null,
     food: existing?.dietScore ?? null, meals: existing?.meals ?? '',
     // The user's own sliders, by slider id
@@ -166,9 +168,19 @@ export function CheckinView(ctx) {
     }));
   }
 
+  /** The pain slider, with what it feels like underneath in place of its label: tap it to change. */
+  function painStep() {
+    const step = sliderStep('pain', 'Pain', 'bolt');
+    step.querySelector('.vs-label')?.replaceWith(painTypeButton({
+      value: () => draft.painType ?? defaultPainType(R.settings()),
+      onPick: word => { draft.painType = word; },
+    }));
+    return step;
+  }
+
   function stepContent(id) {
     switch (id) {
-      case 'pain': return sliderStep('pain', 'Pain', 'bolt');
+      case 'pain': return painStep();
       case 'stress': return sliderStep('stress', 'Stress', 'wave');
       case 'sleep': return h('div', { class: 'sleep-step' }, sliderStep('sleep', 'Sleep', 'moon', { describe: sleepWord }), healthStrip('sleep'));
       case 'food': return h('div', { class: 'food-step' },

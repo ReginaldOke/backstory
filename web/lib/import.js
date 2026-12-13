@@ -8,6 +8,7 @@
 
 import { regionById } from './regions.js';
 import { cleanSlider } from './checkin-steps.js';
+import { painTypes } from './pain-types.js';
 
 const norm = s => (s ?? '').trim().toLowerCase();
 
@@ -49,7 +50,7 @@ const CLEAN = {
     })),
   },
   dailyEntries: e => id(e.id) && day(e.date) && num(e.painScore, 0, 10) != null && {
-    id: e.id, date: e.date, painScore: Math.round(num(e.painScore, 0, 10)), stressScore: num(e.stressScore, 0, 10), sleepQuality: num(e.sleepQuality, 0, 10),
+    id: e.id, date: e.date, painScore: Math.round(num(e.painScore, 0, 10)), painType: text(e.painType, 24) || null, stressScore: num(e.stressScore, 0, 10), sleepQuality: num(e.sleepQuality, 0, 10),
     dietScore: num(e.dietScore, 0, 10), meals: text(e.meals, 500), custom: scores(e.custom),
     notes: text(e.notes, 2000), completedAt: when(e.completedAt), durationSeconds: num(e.durationSeconds, 0, 86400),
   },
@@ -202,6 +203,7 @@ const SETTINGS = {
   theme: v => oneOf(v, ['auto', 'light', 'dark'], null),
   tilesFirst: v => (typeof v === 'boolean' ? v : null),
   customSliders: v => list(v, 20).map(cleanSlider).filter(Boolean),
+  painTypes: v => (Array.isArray(v) ? painTypes({ painTypes: v }) : null),
   checkinHidden: ids, chartExtras: ids, chartRemoved: ids, chartHidden: ids, homeOrder: ids, healthOnChart: ids,
   reminder: r => r && typeof r === 'object' ? Object.fromEntries(Object.entries({
     enabled: typeof r.enabled === 'boolean' ? r.enabled : null,
