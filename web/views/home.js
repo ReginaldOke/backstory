@@ -672,7 +672,8 @@ function patternsCard(today) {
   // Bars are as long as the share they're labelled with
   const rel = a => a.delta / Math.max(1, a.base ?? 1);
   const scale = Math.max(0.5, ...shown.map(a => Math.abs(rel(a))));
-  // Up top: the findings that cleared the bar, each with a tiny sketch of its chart and its own page
+  // Up top: the findings that cleared the bar, each with a tiny sketch of its chart and its own page; just
+  // the finding, with its days and confidence left to the Patterns page
   const found = allPatterns(data, factors, today);
   const listedFound = found.slice(0, 3);
   const warn = headsUp(factors, data, today);
@@ -682,7 +683,7 @@ function patternsCard(today) {
   const listed = same ? listedFound.filter(x => !same.test(x.href)) : listedFound;
   const above = listed.length || warn;
   return h('section', { class: 'card glass patterns' },
-    above ? h('div', { class: 'findings' }, head, warn?.el, listed.map(x => findingRow({ ...x, meta: overviewMeta(x.meta) })),
+    above ? h('div', { class: 'findings' }, head, warn?.el, listed.map(x => findingRow({ ...x, meta: null })),
       found.length > 3 ? h('a', { class: 'all-patterns', href: '#/patterns' }, `All ${found.length} patterns`, h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')) : null) : head,
     h('div', { class: 'pat-head' }, h('span', {}),
       h('span', { class: 'pat-axis', 'aria-hidden': 'true' }, h('small', {}, '← Less pain'), h('small', {}, 'More pain →'))),
@@ -711,9 +712,6 @@ function headsUp(factors, data, today) {
     nudge ? h('button', { type: 'button', class: 'btn small glass', onclick: openReminderSheet }, 'Turn on move nudges') : null) };
 }
 
-
-// The overview leaves the confidence word to each pattern's own page; the surest come first anyway
-const overviewMeta = m => m?.replace(/^(High|Moderate|Low) confidence(?: · )?/, '') || null;
 
 /** "Pain is worse two days after more long sitting": a dot for which way it points, the pattern, a chevron. */
 export function findingRow(x) {
