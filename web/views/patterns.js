@@ -5,6 +5,7 @@ import { h, iconButton } from '../lib/ui.js';
 import { allPatterns, engineNow } from '../lib/pattern-list.js';
 import { days, gap, rowName, LAG_WORDS, noteClauses } from '../lib/engine-words.js';
 import { findingRow } from './home.js';
+import { COMPARE_SIDE } from '../lib/engine.js';
 
 const cap = s => s[0].toUpperCase() + s.slice(1);
 
@@ -28,9 +29,9 @@ export function PatternsView() {
 
 /** Why there's nothing to compare yet: too few days, the same every time, or there nearly every day. */
 function thinWhy(r) {
-  if (r.n < 6) return days(r.n);
+  if (r.n < COMPARE_SIDE) return days(r.n);
   if (r.measure === 'score' && r.split == null) return 'Always the same';
-  if (r.lags[0].nWithout < 6) return 'Nearly every day';
+  if (r.lags[0].nWithout < COMPARE_SIDE) return 'Nearly every day';
   return days(r.n);
 }
 

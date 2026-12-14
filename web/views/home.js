@@ -19,7 +19,7 @@ import { openReminderSheet, hoursSummary } from './reminder-sheet.js';
 import { justFinished } from './routines.js';
 import { dragHandles } from './sortable.js';
 import { allPatterns, newPatterns, markPatternSeen, engineNow, engineRisks } from '../lib/pattern-list.js';
-import { CONFIDENCE } from '../lib/engine.js';
+import { CONFIDENCE, COMPARE_SIDE } from '../lib/engine.js';
 import { rowName, LAG_WORDS, gapWords } from '../lib/engine-words.js';
 import { openPainMap } from './pain-map.js';
 import { calmBanner } from '../lib/milestones.js';
@@ -655,11 +655,11 @@ function patternsCard(today) {
   }
 
   // What goes with pain, by the pattern engine, the same numbers as each one's own page, by the weight of
-  // evidence: the tier, then the days behind it. Only things with 6+ days each side; those without a tier
+  // evidence: the tier, then the days behind it. Only things with 5+ days each side; those without a tier
   // drawn faint. Each at the delay, or above the amount, where it shows most.
   const result = engineNow(data, factors, today);
   const sure = r => CONFIDENCE.indexOf(r.confidence);
-  const rows = result.subjects.filter(r => !r.mergedInto && r.shown?.diff != null && Math.abs(r.shown.diff) >= 0.05 && Math.min(r.shown.nWith, r.shown.nWithout) >= 6 && (r.kind !== 'health' || r.headline))
+  const rows = result.subjects.filter(r => !r.mergedInto && r.shown?.diff != null && Math.abs(r.shown.diff) >= 0.05 && Math.min(r.shown.nWith, r.shown.nWithout) >= COMPARE_SIDE && (r.kind !== 'health' || r.headline))
     .sort((a, b) => sure(b) - sure(a) || b.n - a.n).slice(0, 6)
     .map(r => ({ name: rowName(r), lag: r.shown.lag, cut: r.shown.type === 'threshold' ? r.shown.words : null, href: r.href, delta: r.shown.diff, base: r.shown.meanWithout, early: sure(r) < sure({ confidence: 'Worth watching' }) }));
   if (!rows.length) {

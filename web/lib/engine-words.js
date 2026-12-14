@@ -165,7 +165,7 @@ export function confidenceReasons(r, result) {
     out.push(`Only ${days(side)} ${which}`);
   } else if (result.dates.length < 60) out.push(`${days(result.dates.length)} so far`);
   if (Math.abs(x.diff) < 0.5) out.push('Small gap');
-  else if (r.confidence !== 'Moderate' && side >= 6) out.push('Could still be chance');
+  else if (r.confidence !== 'Moderate' && side >= 5) out.push('Could still be chance');
   for (const n of r.notes) {
     if (n.kind === 'weekend' && !n.holds) out.push(`Mostly ${n.text.replace(/^(Partly the higher pain|Mostly|Often) on /, '')}`);
     if (n.kind === 'colog') out.push(`Logged with ${n.text.replace(/^.* logged with /, '')}`);

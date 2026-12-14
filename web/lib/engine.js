@@ -32,6 +32,8 @@ export const SHUFFLES = 1000;
 export const CONFIDENCE = ['Not enough data', 'Weak', 'Worth watching', 'Moderate', 'Strong'];
 const rank = c => CONFIDENCE.indexOf(c);
 const MIN_SIDE = 4, MODERATE_SIDE = 6, STRONG_SIDE = 10;
+// From 5 days each side something is compared and can be rated Low; Moderate still needs 6, High 10
+export const COMPARE_SIDE = 5;
 // q-values: Strong at 0.05, the usual bar, so about one Strong finding in twenty could be chance; Moderate
 // at 0.10, one in ten, said with a hedge. Worth watching is unadjusted and needs consistency instead
 // (judge), and is held to a null rate in the tests.
@@ -268,7 +270,7 @@ const ranksOf = v => {
  *   pRaw  how often a shuffle gave that one comparison a gap at least as big (unadjusted);
  *   pItem how often a shuffle's largest gap anywhere among the item's comparisons was at least as big
  *         (max-T), so looking at several lags and cuts can't by itself make chance look like a pattern.
- * The item's own p is the smallest pItem among comparisons with 6+ days each side; analyse() then controls
+ * The item's own p is the smallest pItem among comparisons with 5+ days each side; analyse() then controls
  * the false discovery rate across items and judges each one (judge, below).
  * Returns { id, name, kind, role, measure, href, up, down, unit, n, nDays, typical, max, split, lags, comps,
  *   p, best, dose: { cuts, thirds, rho, trend } | null, threshold, intensity } — judge adds headline, shown,
@@ -410,7 +412,7 @@ export function analyseSubject(s, ctx) {
   }
 
   // The item's own p-value: its best comparison with enough days each side, adjusted within the item
-  const testable = comps.filter(c => c.side >= MODERATE_SIDE && c.pItem != null);
+  const testable = comps.filter(c => c.side >= COMPARE_SIDE && c.pItem != null);
   const best = testable.length ? testable.reduce((a, b) => (b.pItem < a.pItem || (b.pItem === a.pItem && Math.abs(b.z) > Math.abs(a.z)) ? b : a)) : null;
   const logged = domain.filter(d => s.value(d) > 0);
 
@@ -444,7 +446,7 @@ export function consistent(r, c, ctx) {
  * The tier for one item, once its q-value is known, and the checks and notes that go with it.
  *   Strong: q < 0.05, 10+ days each side, a gap of 0.5+.
  *   Moderate: q < 0.10, 6+ days each side, a gap of 0.5+.
- *   Worth watching: not either of those, but a comparison with 6+ days each side, a gap of 0.5+, an
+ *   Worth watching: not either of those, but a comparison with 5+ days each side, a gap of 0.5+, an
  *     unadjusted p under 0.15 and the same direction beyond its own lag or cut (consistent, above). It's said
  *     with a hedge and its days, never as a finding to act on alone; test/engine.test.js holds a factor with
  *     no effect to reaching it in at most a fifth of diaries.
@@ -461,7 +463,7 @@ function judge(r, ctx) {
     else if (r.q < MODERATE_Q && b.side >= MODERATE_SIDE) headline = { ...b, confidence: 'Moderate' };
   }
   if (!headline && !r.mergedInto) {
-    const watch = r.comps.filter(c => (c.type === 'presence' || c.primary) && c.side >= MODERATE_SIDE && c.pRaw != null && c.pRaw < WATCH_P && Math.abs(c.diff) >= WATCH_GAP && consistent(r, c, ctx))
+    const watch = r.comps.filter(c => (c.type === 'presence' || c.primary) && c.side >= COMPARE_SIDE && c.pRaw != null && c.pRaw < WATCH_P && Math.abs(c.diff) >= WATCH_GAP && consistent(r, c, ctx))
       .sort((a, b) => a.pRaw - b.pRaw || Math.abs(b.diff) - Math.abs(a.diff));
     if (watch.length) headline = { ...watch[0], confidence: 'Worth watching' };
   }
@@ -512,7 +514,7 @@ function judge(r, ctx) {
   };
   if (headline) headline = cologCheck(weekendCheck(headline));
   // A threshold the card shows on a line of its own gets the weekend check too
-  if (r.threshold && headline?.type !== 'threshold' && r.threshold.side >= MODERATE_SIDE) weekendCheck({ ...r.threshold, confidence: 'Weak' });
+  if (r.threshold && headline?.type !== 'threshold' && r.threshold.side >= COMPARE_SIDE) weekendCheck({ ...r.threshold, confidence: 'Weak' });
   if (headline?.type === 'threshold') r.threshold = headline;
 
   // What every screen draws: the headline, else plain presence at the lag with the most to say
@@ -742,8 +744,8 @@ export function analyse(data, factors, { today, from = null } = {}) {
   const fromSubjects = out.subjects.filter(r => r.headline && !r.mergedInto).map(r => ({ id: `subject.${r.id}`, kind: 'subject', subject: r.id, confidence: r.headline.confidence, diff: r.headline.diff, n: Math.min(r.headline.nWith, r.headline.nWithout), r }));
   const fromCombos = out.combos.filter(c => conf(c) >= rank('Moderate')).map(c => ({ id: c.id, kind: 'pair', confidence: c.confidence, diff: c.extra, n: Math.min(...Object.values(c.cells)), c }));
   out.findings = [...fromSubjects, ...fromCombos].sort((a, b) => conf(b) - conf(a) || b.n - a.n || Math.abs(b.diff) - Math.abs(a.diff));
-  // Everything else with something to compare: 6+ days each side, but no tier
-  out.unclear = out.subjects.filter(r => !r.headline && !r.mergedInto && r.kind !== 'health' && r.shown?.diff != null && Math.min(r.shown.nWith, r.shown.nWithout) >= MODERATE_SIDE)
+  // Everything else with something to compare: 5+ days each side, but no tier
+  out.unclear = out.subjects.filter(r => !r.headline && !r.mergedInto && r.kind !== 'health' && r.shown?.diff != null && Math.min(r.shown.nWith, r.shown.nWithout) >= COMPARE_SIDE)
     .sort((a, b) => b.n - a.n);
   // And what hasn't enough days yet
   out.thin = out.subjects.filter(r => !r.headline && !r.mergedInto && r.kind !== 'health' && !out.unclear.includes(r)).sort((a, b) => b.n - a.n);
