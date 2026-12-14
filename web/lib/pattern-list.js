@@ -21,6 +21,8 @@ export const engineNow = (data = R.snapshot(), factors = R.factors.all(), today 
 let cached = { key: null, list: [] };
 
 /** [{ id, kind, title, bad, href, meta, confidence }] for the whole diary as it is today. */
+const SURE = { Strong: 3, Moderate: 2, 'Worth watching': 1 };
+
 export function allPatterns(data = R.snapshot(), factors = R.factors.all(), today = localDate()) {
   const result = engineNow(data, factors, today);
   const key = [result, (data.routineChanges ?? []).length, (data.routineCompletions ?? []).length].join('|');
@@ -44,6 +46,10 @@ export function allPatterns(data = R.snapshot(), factors = R.factors.all(), toda
   }
   const wd = weekdayPattern(data, today);
   if (wd) add({ id: 'weekday', kind: 'weekday', title: `${WEEKDAYS[wd.day]}s are your ${wd.delta > 0 ? 'hardest' : 'easiest'} day`, bad: wd.delta > 0 });
+  // Surest first: High, then Moderate, then plain changes over time (which aren't rated), then Low; the
+  // order otherwise as found
+  const rank = x => SURE[x.confidence] ?? 1.5;
+  out.sort((a, b) => rank(b) - rank(a));
   cached = { key, result, list: out };
   return out;
 }

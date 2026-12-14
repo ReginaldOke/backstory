@@ -338,23 +338,41 @@ async function syncMoreHealth(range, row, report, failed) {
 }
 
 /**
- * Keeps the screen on (while following a routine, say), so the phone doesn't sleep between moves.
- * Returns a function that lets it sleep again. In a browser it asks for a wake lock, and again whenever
- * the page comes back into view, as the browser drops it when the page is hidden.
+ * Keeps the screen on (while on a routine, say), so the phone doesn't sleep between moves. Returns a
+ * function that lets it sleep again. Counted, so one routine page handing over to another never lets it
+ * drop in between. It's asked for again whenever the page comes back into view or is touched, as a
+ * browser drops its wake lock when the page is hidden, and iOS can forget it after the app is put away.
  */
+let awake = 0, lock = null;
+const holdOn = () => {
+  if (!awake || document.visibilityState !== 'visible') return;
+  if (isNative) { App.keepAwake({ on: true }).catch(() => {}); return; }
+  if (lock || !navigator.wakeLock) return;
+  lock = 'asking';
+  navigator.wakeLock.request('screen').then(l => {
+    if (!awake) { l.release().catch(() => {}); lock = null; return; }
+    lock = l;
+    l.addEventListener('release', () => { if (lock === l) lock = null; });
+  }).catch(() => { lock = null; });
+};
+const letGo = () => {
+  if (isNative) App.keepAwake({ on: false }).catch(() => {});
+  else if (lock && lock !== 'asking') lock.release().catch(() => {});
+  lock = null;
+};
+let listening = false;
+
 export function keepAwake() {
-  if (isNative) {
-    App.keepAwake({ on: true }).catch(() => {});
-    return () => App.keepAwake({ on: false }).catch(() => {});
+  if (!listening) {
+    listening = true;
+    document.addEventListener('visibilitychange', holdOn);
+    document.addEventListener('pointerdown', () => { if (awake && !lock) holdOn(); }, true);
   }
-  let lock = null, done = false;
-  const ask = () => {
-    if (done || document.visibilityState !== 'visible' || !navigator.wakeLock) return;
-    navigator.wakeLock.request('screen').then(l => { if (done) l.release(); else lock = l; }).catch(() => {});
-  };
-  ask();
-  document.addEventListener('visibilitychange', ask);
-  return () => { done = true; document.removeEventListener('visibilitychange', ask); lock?.release().catch(() => {}); };
+  awake++;
+  holdOn();
+  let done = false;
+  // Let go a moment later, so the next page can take it over without the screen ever being let sleep
+  return () => { if (done) return; done = true; setTimeout(() => { if (--awake === 0) letGo(); }, 0); };
 }
 
 /** Opens a form video search: in the app, straight into the YouTube app when it's there; in a browser, a new tab. */

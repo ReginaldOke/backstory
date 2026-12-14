@@ -1,8 +1,8 @@
 // What the pattern engine found for one thing, the same card on every page: the finding as its title, pain
-// on each side as bars, the gap on the day and the two after, and how sure it is: where the real gap falls
-// on the spread chance alone gives, with a few words on why it isn't surer. Also the page for things that
+// on each side as bars, the gap on the day and the two after, and how sure it is, as three steps filled up
+// to its level, with a few words on why it isn't surer. Also the page for things that
 // aren't logged items (stress, sleep, exercise, steps, Health).
-import { h, s as svgEl, iconButton, toast } from '../lib/ui.js';
+import { h, iconButton, toast } from '../lib/ui.js';
 import * as R from '../lib/repos.js';
 import { addDays, localDate, daysBetween } from '../lib/dates.js';
 import { pts, gapWords, sides, subjectTitle, LEVEL, confidenceReasons } from '../lib/engine-words.js';
@@ -46,9 +46,6 @@ export function engineCard(r, { onRelabel = null } = {}) {
   const title = r.headline ? subjectTitle(r, r.headline) : 'No clear link with pain yet';
   const level = LEVEL[r.confidence] ?? (r.confidence === 'Not enough data' ? 'Too early' : 'Unclear');
   const reasons = confidenceReasons(r, engineNow());
-  // How far from chance, once everything tracked is counted: the item's q-value (else its own p) as the
-  // distance out on the curve it would take to be that rare
-  const q = r.q ?? r.p;
 
   return h('section', { class: 'card glass stack' },
     h('h2', { class: 'finding-lead' }, title),
@@ -56,56 +53,24 @@ export function engineCard(r, { onRelabel = null } = {}) {
       row(a, x.meanWith, `with${same ? ' same' : up ? '' : ' lower'}`),
       row(b, x.meanWithout, 'without')),
     lagStrip,
-    h('div', { class: `confidence lv-${level.toLowerCase().replace(/\s+/g, '-')}` },
-      h('div', { class: 'confidence-head' }, h('h2', {}, 'Confidence'), h('strong', {}, level)),
-      q != null ? chanceCurve(zOfP(q), up, gapWords(x.diff, x.meanWithout)) : null,
+    h('div', { class: 'confidence' },
+      h('div', { class: 'confidence-head' }, h('h2', {}, 'Confidence'), LEVELS.includes(level) ? null : h('strong', {}, level)),
+      confidenceMeter(level, up),
       reasons.length ? h('ul', { class: 'confidence-why' }, reasons.map(t => h('li', {}, t))) : null));
 }
 
+const LEVELS = ['Low', 'Moderate', 'High'];
+
 /**
- * How far the finding sits from chance: half a bell curve, chance's own spread peaking on the left, with
- * the finding marked as far out as its corrected p-value puts it, lit from the left up to it like a gauge.
- * Near the peak, chance alone does as well often (low confidence); far out on the right, rarely (high).
+ * How sure: three steps, Low, Moderate and High, filled up to where this finding is in its own colour
+ * (coral for more pain, teal for less), each step brighter than the last, with its word lit underneath.
+ * Unclear or too early: all three empty, and the heading says which.
  */
-function chanceCurve(z, up, label) {
-  const W = 300, H = 86, base = 66, top = 18, span = 3.4, pad = 6;
-  const X = v => pad + (v / span) * (W - 2 * pad);
-  const Y = v => base - Math.exp(-(v * v) / 2) * (base - top);
-  const at = Math.max(0, Math.min(3.2, z));
-  const line = (from, to) => { const p = []; for (let v = from; v <= to + 1e-9; v += 0.05) p.push(`${X(v).toFixed(1)},${Y(v).toFixed(1)}`); return p; };
-  const all = line(0, span), lit = line(0, Math.max(at, 0.06));
-  const svg = svgEl('svg', { class: `chance ${up ? 'up' : 'down'}`, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': `The gap, ${label}, against what chance alone gives` });
-  // The area shades from white where chance sits to the finding's colour; the line is that colour all
-  // along, drawn heavier up to the marker
-  const id = `ch${++curveIds}`;
-  // The word sits in the big area, clear of the marker
-  const inAt = at >= 1 ? Math.min(0.62, at - 0.55) : at <= 0.15 ? 0.75 : at + 0.65;
-  svg.innerHTML = `
-    <defs>
-      <linearGradient id="${id}f" gradientUnits="userSpaceOnUse" x1="${X(0)}" x2="${X(span)}" y1="0" y2="0"><stop offset="0" class="g-white"/><stop offset="1" class="g-c-soft"/></linearGradient>
-    </defs>
-    <path fill="url(#${id}f)" d="M${X(0)},${base}L${all.join('L')}L${X(span)},${base}Z"/>
-    <path class="chance-line" d="M${all.join('L')}"/>
-    <path class="chance-edge" d="M${lit.join('L')}"/>
-    <text class="chance-in" x="${X(inAt)}" y="${base - 9}" text-anchor="middle">chance</text>
-    <line class="chance-base" x1="0" x2="${W}" y1="${base}" y2="${base}"/>
-    <text class="chance-word" x="${X(0) + 4}" y="${base + 14}">Low confidence</text>
-    <text class="chance-word" x="${X(span)}" y="${base + 14}" text-anchor="end">High confidence</text>
-    <line class="chance-mark" x1="${X(at)}" x2="${X(at)}" y1="${Y(at) - 8}" y2="${base}"/>
-    <circle class="chance-dot" cx="${X(at)}" cy="${base}" r="3.5"/>
-    <text class="chance-label" x="${Math.max(22, Math.min(W - 22, X(at)))}" y="${Math.max(10, Y(at) - 12)}" text-anchor="middle">${label}</text>`;
-  return svg;
-}
-
-let curveIds = 0;
-
-/** The distance out on a bell curve where a two-sided p-value sits: 0.05 is 1.96. */
-function zOfP(p) {
-  const t = Math.min(1, Math.max(1e-6, p)) / 2;
-  if (t >= 0.5) return 0;
-  // Abramowitz and Stegun 26.2.23, good to 4.5e-4
-  const u = Math.sqrt(-2 * Math.log(t));
-  return u - (2.515517 + 0.802853 * u + 0.010328 * u * u) / (1 + 1.432788 * u + 0.189269 * u * u + 0.001308 * u * u * u);
+export function confidenceMeter(level, up) {
+  const at = LEVELS.indexOf(level);
+  return h('div', { class: `conf-meter ${up ? 'up' : 'down'}`, role: 'img', 'aria-label': at < 0 ? `Confidence: ${level}` : `${level} confidence` },
+    LEVELS.map((w, i) => h('div', { class: `conf-step${i <= at ? ' lit' : ''}${i === at ? ' at' : ''}`, style: `--i:${i}` },
+      h('i', {}), h('span', {}, w))));
 }
 
 /** The relabel note's button: moves a logged item to stressors, helpers or unsure. */

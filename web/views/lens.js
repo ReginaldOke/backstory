@@ -3,7 +3,8 @@
 // bright and the rest stepped back, and a dashed arch from what happened to the pain that followed. The
 // layers sit apart in depth, so the chart tilts and peels like a stack of glass. Drag the days to move
 // through them; let go and it settles on the next moment. Three ways to look: Moments (flares, unusual days,
-// the calmest stretch, now), Links (each thing that moves with pain) and Patterns (what's emerging).
+// the calmest stretch, now) and Patterns (each thing that moves with pain, on a day it shows, then what's
+// emerging).
 import { h, s, toast, vibrate, sheet } from '../lib/ui.js';
 import * as R from '../lib/repos.js';
 import { localDate, parseDate, daysBetween } from '../lib/dates.js';
@@ -161,15 +162,18 @@ function stopsFor(story) {
       action: { label: 'See the details', href: p.href ?? `#/insight/${p.id}` },
     };
   })];
-  return { moments, links, patterns };
+  // One list: each thing that moves with pain shown on a day, surest first, then the rest of the patterns,
+  // leaving out any that's about a line a link already shows
+  const linked = new Set(links.map(l => l.lineId));
+  return { moments, patterns: [...links, ...patterns.filter(p => !p.lineId || !linked.has(p.lineId))] };
 }
 
 // ---------- The view ----------
 
 const CLOSE_ICON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 const CHEV = d => `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="${d ? 'M9.5 5.5 16 12l-6.5 6.5' : 'M14.5 5.5 8 12l6.5 6.5'}"/></svg>`;
-// What tells you most comes first: tested links, then patterns, then the moments themselves
-const LENSES = [['links', 'Links'], ['patterns', 'Patterns'], ['moments', 'Moments']];
+// What tells you most comes first: patterns, then the moments themselves
+const LENSES = [['patterns', 'Patterns'], ['moments', 'Moments']];
 // Bad leans coral, good sea-glass, and neutral a periwinkle that sits with the sky's navy and blue
 const TONE = { bad: '#ff6b6b', good: '#4fd1a5', now: '#8b96c8' };
 
@@ -208,9 +212,9 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
   const usualPain = (() => { const ps = story.days.map(d => d.pain).filter(p => p != null).sort((a, b) => a - b); return ps.length ? ps[ps.length >> 1] : 0; })();
 
   // ----- State -----
-  // It opens on the first view with something in it (Links, else Patterns), or on now for a live notice
+  // It opens on Patterns when there are any, or on now for a live notice
   let lens = stops[startLens]?.length ? startLens : focus === 'now' ? 'moments' : LENSES.map(([k]) => k).find(k => stops[k].length) ?? 'moments';
-  const index = { moments: stops.moments.length - 1, links: 0, patterns: 0 };
+  const index = { moments: stops.moments.length - 1, patterns: 0 };
   if (focus && focus !== 'now') {
     for (const [k, list] of Object.entries(stops)) { const j = list.findIndex(x => x.id === focus || x.lineId === focus); if (j >= 0) { lens = k; index[k] = j; break; } }
   }
@@ -617,12 +621,14 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
   // Which lines are bright: the one the stop is about (or the one picked in the key), dimmed otherwise
   function leadTo(ms) {
     const focusId = stop().lineId;
+    // On a link, the other lines sink back so the two that tell it stand out
+    root.classList.toggle('deep', stop().frame === 'link');
     // The other things the words above name (what stood out that day) come part way forward; nothing
     // lights up that the copy doesn't explain
     const st = stop(), named = new Set(overview ? [] : st.relevant ?? []);
     // Lines switched on in ••• stay bright; past the first six, a line shows only when it's on or named
     // Switched off from the key: a faint line, still in the key to switch back on
-    const target = new Map(drawn.map((l, k) => [l.id, keyOff.has(l.id) ? 0.14 : keyOn.has(l.id) || l.id === focusId ? 1 : pinned.has(l.id) ? 0.85 : lens === 'links' ? 0 : named.has(l.id) ? 0.6 : k >= 6 ? 0 : 0.14]));
+    const target = new Map(drawn.map((l, k) => [l.id, keyOff.has(l.id) ? 0.14 : keyOn.has(l.id) || l.id === focusId ? 1 : pinned.has(l.id) ? 0.85 : st.frame === 'link' ? 0 : named.has(l.id) ? 0.6 : k >= 6 ? 0 : 0.14]));
     targets = target;
     const from = new Map(v.lead);
     tweens.set('lead', { custom: t => { for (const [k, o] of target) v.lead.set(k, (from.get(k) ?? 0) + (o - (from.get(k) ?? 0)) * t); }, t0: performance.now(), ms, ease: easeOut, res: () => {} });
@@ -705,7 +711,6 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
     overview = false;
     free = null;
     lens = 'moments';
-    root.classList.remove('deep');
     index.moments = j;
     vibrate(10);
     show(d, 1000, easeOut);
@@ -748,7 +753,6 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
     const dir = LENSES.findIndex(([x]) => x === k) > LENSES.findIndex(([x]) => x === lens) ? 1 : -1;
     lens = k;
     vibrate(8);
-    root.classList.toggle('deep', lens === 'links');
     show(dir);
   }
   /** A tap in the key: a line that's on goes off, one that's off comes on, whatever brought it there. */

@@ -110,10 +110,10 @@ export function findingRows(result) {
   for (const f of result.findings) {
     if (f.kind === 'subject') {
       const r = f.r, x = r.headline;
-      rows.push({ id: f.id, title: subjectTitle(r, x), href: r.href, bad: x.diff > 0, kind: x.lag ? 'lag' : x.diff > 0 ? 'together' : 'apart', meta: meta(x.nWith, x.lag, x.confidence), confidence: x.confidence, notes: noteClauses(r) });
+      rows.push({ id: f.id, title: subjectTitle(r, x), href: r.href, bad: x.diff > 0, kind: x.lag ? 'lag' : x.diff > 0 ? 'together' : 'apart', bars: [x.meanWith, x.meanWithout], lags: x.type === 'threshold' ? null : r.lags.map(l => l.diff), lag: x.lag, meta: meta(x.nWith, x.lag, x.confidence), confidence: x.confidence, notes: noteClauses(r) });
     } else if (f.kind === 'pair') {
       const c = f.c;
-      rows.push({ id: f.id, title: pairTitle(c), href: `#/insight/${c.id}`, bad: c.extra > 0, kind: 'combo', meta: `${confidenceWord(c.confidence)} · ${pairMeta(c)}`, confidence: c.confidence });
+      rows.push({ id: f.id, title: pairTitle(c), href: `#/insight/${c.id}`, bad: c.extra > 0, kind: 'combo', bars: [c.means.aOnly, c.means.bOnly, c.means.both], meta: `${confidenceWord(c.confidence)} · ${pairMeta(c)}`, confidence: c.confidence });
     }
   }
   for (const b of result.before) {

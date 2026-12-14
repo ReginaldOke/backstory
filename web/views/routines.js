@@ -727,6 +727,8 @@ export function RoutineView(ctx) {
   const s = sessionFor(r, date, fromCheckin);
   if (!s.items.length) s.items.push({ name: '', dose: '', did: '', done: false });
   const stay = `date=${date}${fromCheckin ? '&from=checkin' : ''}`;
+  // The screen stays on on a routine, timers running or not, so the phone doesn't lock mid-set
+  ctx.onCleanup(keepAwake());
 
   // The title is the routine's name, or the group's when it has days
   const title = h('input', {

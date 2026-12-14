@@ -176,7 +176,7 @@ function NoticeSlot(ctx) {
     const onClose = () => { hush(); closed(); };
     const text = h(href ? 'a' : 'div', { class: 'notice-text', href }, h('strong', {}, title), body ? h('span', {}, body) : null);
     let mini = null;
-    if (sketch && SKETCH[sketch]) { mini = svgEl('svg', { class: 'finding-sketch notice-sketch', viewBox: '0 0 34 20', 'aria-hidden': 'true' }); mini.innerHTML = SKETCH[sketch]; }
+    if (sketch) mini = sketchFor(typeof sketch === 'string' ? { kind: sketch } : sketch, ' notice-sketch');
     const card = h('div', {
       class: `notice glass${full ? ' full' : ''}${art ? ' with-art' : ''}${dot ? ' finding-notice' : ''}`, role: 'status',
       onclick: href || open ? e => { if (e.target.closest('button, a')) return; if (open) open(e.currentTarget); else location.hash = href; } : null,
@@ -241,7 +241,7 @@ function NoticeSlot(ctx) {
     const fresh = newPatterns()[0];
     if (fresh) {
       want.set(`p${fresh.id}`, () => notice(`p${fresh.id}`, {
-        title: 'New pattern', body: fresh.title, href: fresh.href ?? `#/insight/${fresh.id}`, dot: fresh.bad ? 'bad' : 'good', sketch: fresh.kind,
+        title: 'New pattern', body: fresh.title, href: fresh.href ?? `#/insight/${fresh.id}`, dot: fresh.bad ? 'bad' : 'good', sketch: fresh,
         onClose: () => { markPatternSeen(fresh.id); update(); },
       }));
     }
@@ -682,7 +682,7 @@ function patternsCard(today) {
   const listed = same ? listedFound.filter(x => !same.test(x.href)) : listedFound;
   const above = listed.length || warn;
   return h('section', { class: 'card glass patterns' },
-    above ? h('div', { class: 'findings' }, head, warn?.el, listed.map(findingRow),
+    above ? h('div', { class: 'findings' }, head, warn?.el, listed.map(x => findingRow({ ...x, meta: overviewMeta(x.meta) })),
       found.length > 3 ? h('a', { class: 'all-patterns', href: '#/patterns' }, `All ${found.length} patterns`, h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')) : null) : head,
     h('div', { class: 'pat-head' }, h('span', {}),
       h('span', { class: 'pat-axis', 'aria-hidden': 'true' }, h('small', {}, '← Less pain'), h('small', {}, 'More pain →'))),
@@ -712,10 +712,12 @@ function headsUp(factors, data, today) {
 }
 
 
+// The overview leaves the confidence word to each pattern's own page; the surest come first anyway
+const overviewMeta = m => m?.replace(/^(High|Moderate|Low) confidence(?: · )?/, '') || null;
+
 /** "Pain is worse two days after more long sitting": a dot for which way it points, the pattern, a chevron. */
 export function findingRow(x) {
-  const sketch = x.kind ? svgEl('svg', { class: 'finding-sketch', viewBox: '0 0 34 20', 'aria-hidden': 'true' }) : null;
-  if (sketch) sketch.innerHTML = SKETCH[x.kind];
+  const sketch = sketchFor(x);
   return h('a', { class: `finding${sketch ? ' with-sketch' : ''}`, href: x.href },
     h('i', { class: `finding-dot ${x.bad ? 'bad' : 'good'}`, 'aria-hidden': 'true' }),
     x.meta ? h('span', { class: 'grow' }, h('span', { class: 'finding-title' }, x.title), h('small', { class: 'finding-meta' }, x.meta)) : h('span', { class: 'grow finding-title' }, x.title),
@@ -724,6 +726,36 @@ export function findingRow(x) {
 }
 
 const BODY_ICON = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="4.5" r="1.6"/><path d="m6 8.5 6 1.8 6-1.8M12 10.3V14m-3 6 3-6 3 6"/></svg>';
+
+/**
+ * A tiny version of a pattern's chart. Where there are numbers behind it, they're drawn as on its page: the
+ * gap on the day and the two after, or else pain with it against without (or each alone against both
+ * together, for a pair), the one that matters in coral
+ * for more pain or teal for less, the rest grey, each as long as its pain next to the longest. Otherwise
+ * the sketch for its kind.
+ */
+export function sketchFor(x, cls = '') {
+  const vals = x?.bars?.filter(v => v != null);
+  if (!vals?.length && !SKETCH[x?.kind]) return null;
+  const svg = svgEl('svg', { class: `finding-sketch${cls}`, viewBox: '0 0 34 20', 'aria-hidden': 'true' });
+  if (x.lags?.some(v => v != null)) {
+    // The gap on the day and the two after, as on its page: one column each, as tall as the gap, coral
+    // for more pain and teal for less, the day the finding is about the brightest
+    const top = Math.max(0.4, ...x.lags.map(v => Math.abs(v ?? 0)));
+    svg.innerHTML = x.lags.map((v, i) => {
+      const tall = Math.max(2.5, (Math.abs(v ?? 0) / top) * 18), cx = i * 13;
+      return `<rect x="${cx}" y="1" width="8" height="18" rx="2.5" class="s-track"/><rect x="${cx}" y="${(19 - tall).toFixed(1)}" width="8" height="${tall.toFixed(1)}" rx="2.5" class="${v > 0 ? 's-up' : 's-down'}${i === x.lag ? '' : ' s-faint'}"/>`;
+    }).join('');
+  } else if (vals?.length === x.bars.length) {
+    const top = Math.max(0.5, ...vals) * 1.12, n = vals.length, bh = n > 2 ? 4 : 5, gap = n > 2 ? 3 : 4;
+    const y0 = (20 - (n * bh + (n - 1) * gap)) / 2, lit = n > 2 ? n - 1 : 0;
+    svg.innerHTML = vals.map((v, i) => {
+      const y = (y0 + i * (bh + gap)).toFixed(1), w = Math.max(bh, (v / top) * 34).toFixed(1);
+      return `<rect x="0" y="${y}" width="34" height="${bh}" rx="${bh / 2}" class="s-track"/><rect x="0" y="${y}" width="${w}" height="${bh}" rx="${bh / 2}" class="${i === lit ? (x.bad ? 's-up' : 's-down') : 's-grey'}"/>`;
+    }).join('');
+  } else svg.innerHTML = SKETCH[x.kind];
+  return svg;
+}
 
 // Each kind of pattern as a tiny version of its chart
 export const SKETCH = {

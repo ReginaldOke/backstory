@@ -5,6 +5,7 @@ import { h, iconButton, vibrate } from '../lib/ui.js';
 import * as R from '../lib/repos.js';
 import { ROUTINE_LIBRARY, libraryRoutine, fromLibrary } from '../lib/routine-library.js';
 import { MoveFigure } from './figure.js';
+import { keepAwake } from '../lib/native.js';
 import { doseText, kindTone as tone } from './routines.js';
 
 const added = id => R.routines.all().find(r => r.libraryId === id);
@@ -29,6 +30,8 @@ export function BrowseView() {
 export function LibraryRoutineView(ctx) {
   const r = libraryRoutine(ctx.args[0]);
   if (!r) return h('div', { class: 'view' }, h('p', {}, 'Routine not found.'), h('a', { href: '#/routines/browse' }, 'Browse routines'));
+  // Moves can be followed from here too, so the screen stays on
+  ctx.onCleanup(keepAwake());
   const mine = added(r.id);
   const add = () => {
     const made = R.routines.save(null, fromLibrary(r));
