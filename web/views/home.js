@@ -11,7 +11,7 @@ import { quickSummary, trendFindings, painLink, flareEpisodes } from '../lib/ana
 import { careNotice } from '../lib/care.js';
 import { localDate, addDays, daysBetween, fmtTime, minutesSince, parseDate } from '../lib/dates.js';
 import { fmtAmount, reminderOn, everyWords } from '../lib/labels.js';
-import { TrendChart, PALETTES, extraPalettes, smoothPath } from './chart.js';
+import { TrendChart, PALETTES, extraPalettes, smoothPath, WARM, COOL } from './chart.js';
 import { painColour as painScale, painRange, PAIN_STOPS } from '../lib/pain-colour.js';
 import { PainCalendar } from './calendar.js';
 import { SelectCard, PENCIL, healthSwitch } from './controls.js';
@@ -249,7 +249,7 @@ function NoticeSlot(ctx) {
     if (f && (R.settings().findingSeen?.[f.key] ?? 0) > 0) {
       want.set(`f${f.key}`, () => notice(`f${f.key}`, {
         title: f.title, href: `#/factor/${f.factor.id}`,
-        dot: f.kind === 'avoid' || f.kind === 'rethink' ? 'bad' : 'good', sketch: f.kind === 'avoid' || f.kind === 'rethink' ? 'together' : 'apart',
+        dot: f.kind === 'avoid' || f.kind === 'rethink' ? 'bad' : 'good', sketch: { kind: f.kind === 'avoid' || f.kind === 'rethink' ? 'together' : 'apart', href: `#/factor/${f.factor.id}` },
         onClose: () => { markFinding(f.key, FINDING_VISITS); update(); },
       }));
     }
@@ -726,51 +726,43 @@ export function findingRow(x) {
 const BODY_ICON = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="4.5" r="1.6"/><path d="m6 8.5 6 1.8 6-1.8M12 10.3V14m-3 6 3-6 3 6"/></svg>';
 
 /**
- * A tiny version of a pattern's chart. Where there are numbers behind it, they're drawn as on its page: the
- * gap on the day and the two after, pain at each amount for a cut, or else pain with it against without (or each alone against both
- * together, for a pair), the one that matters in coral
- * for more pain or teal for less, the rest grey, each as long as its pain next to the longest. Otherwise
- * the sketch for its kind.
+ * A tiny version of a pattern's chart. Something that goes with pain is two lines as on its own page: the
+ * thing in its line colour there, and pain in the pain scale's green to red. Its bump lines up with pain's
+ * (more pain) or a dip in it (less pain); when the link is a day or two later, pain's moves along after it.
+ * Anything else has the sketch for its kind.
  */
 export function sketchFor(x, cls = '') {
-  const vals = x?.bars?.filter(v => v != null);
-  if (!vals?.length && !SKETCH[x?.kind]) return null;
+  if (!x || (!LINKED.has(x.kind) && !SKETCH[x.kind])) return null;
   const svg = svgEl('svg', { class: `finding-sketch${cls}`, viewBox: '0 0 34 20', 'aria-hidden': 'true' });
-  if (x.steps) {
-    // Pain by amount, as the By amount chart on its page: grey under the cut, coloured over it
-    const top = Math.max(0.5, ...x.steps.map(b => b.p));
-    svg.innerHTML = x.steps.map((b, i) => {
-      const n = x.steps.length, cw = (34 - (n - 1) * 2.5) / n, tall = Math.max(2.5, (b.p / top) * 18), cx = (i * (cw + 2.5)).toFixed(1);
-      return `<rect x="${cx}" y="1" width="${cw.toFixed(1)}" height="18" rx="2.5" class="s-track"/><rect x="${cx}" y="${(19 - tall).toFixed(1)}" width="${cw.toFixed(1)}" height="${tall.toFixed(1)}" rx="2.5" class="${b.on ? (x.bad ? 's-up' : 's-down') : 's-grey'}"/>`;
-    }).join('');
-  } else if (x.lags?.some(v => v != null)) {
-    // The gap on the day and the two after, as on its page: one column each, as tall as the gap, coral
-    // for more pain and teal for less, the day the finding is about the brightest
-    const top = Math.max(0.4, ...x.lags.map(v => Math.abs(v ?? 0)));
-    svg.innerHTML = x.lags.map((v, i) => {
-      const tall = Math.max(2.5, (Math.abs(v ?? 0) / top) * 18), cx = i * 13;
-      return `<rect x="${cx}" y="1" width="8" height="18" rx="2.5" class="s-track"/><rect x="${cx}" y="${(19 - tall).toFixed(1)}" width="8" height="${tall.toFixed(1)}" rx="2.5" class="${v == null ? 's-grey' : v > 0 ? 's-up' : 's-down'}${i === x.lag ? '' : ' s-faint'}"/>`;
-    }).join('');
-  } else if (vals?.length === x.bars.length) {
-    const top = Math.max(0.5, ...vals) * 1.12, n = vals.length, bh = n > 2 ? 4 : 5, gap = n > 2 ? 3 : 4;
-    const y0 = (20 - (n * bh + (n - 1) * gap)) / 2, lit = n > 2 ? n - 1 : 0;
-    svg.innerHTML = vals.map((v, i) => {
-      const y = (y0 + i * (bh + gap)).toFixed(1), w = Math.max(bh, (v / top) * 34).toFixed(1);
-      return `<rect x="0" y="${y}" width="34" height="${bh}" rx="${bh / 2}" class="s-track"/><rect x="0" y="${y}" width="${w}" height="${bh}" rx="${bh / 2}" class="${i === lit ? (x.bad ? 's-up' : 's-down') : 's-grey'}"/>`;
-    }).join('');
-  } else svg.innerHTML = SKETCH[x.kind];
+  if (!LINKED.has(x.kind)) { svg.innerHTML = SKETCH[x.kind]; return svg; }
+  const up = x.kind === 'lag' ? !!x.bad : x.kind === 'together';
+  const later = x.kind === 'lag' || (x.lag ?? 0) > 0;
+  // Its line in the colour its page draws it: logged items teal or amber, stress, sleep and Health blue or yellow
+  const helper = x.role ? x.role === 'helper' : !up;
+  const own = /^#\/factor\//.test(x.href ?? '#/factor/') ? (helper ? COOL[0] : WARM[0]) : (helper ? COOL[1] : WARM[1]);
+  const at = later ? 10 : 17, then = later ? 23 : 17;
+  const wave = (c, base, amp, w = 4.6) => {
+    const pts = [];
+    for (let px = 0; px <= 34; px += 1) pts.push([px, base - amp * Math.exp(-(((px - c) / w) ** 2))]);
+    return `M${pts.map(([a, b]) => `${a},${b.toFixed(2)}`).join('L')}`;
+  };
+  const id = `sk${++sketchIds}`;
+  svg.innerHTML = `<defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="19" y2="2">${PAIN_STOPS.map((c, k) => `<stop offset="${(k / (PAIN_STOPS.length - 1)).toFixed(2)}" stop-color="${c}"/>`).join('')}</linearGradient></defs>`
+    // Moving together, the two sit one above the other so both bumps show; moving apart, pain's dip
+    // crosses the item's bump
+    + `<path d="${up ? wave(at, 10.5, 8.5) : wave(at, 18, 9)}" class="s-own" stroke="${own[0]}" style="--glow:${own[0]}"/>`
+    + `<path d="${up ? wave(then, 18.5, 8.5) : wave(then, 3, -9.5)}" class="s-pain" stroke="url(#${id})"/>`;
   return svg;
 }
+let sketchIds = 0;
+const LINKED = new Set(['together', 'apart', 'lag']);
 
 // Each kind of pattern as a tiny version of its chart
 export const SKETCH = {
   week: '<rect x="2" y="9" width="5" height="11" rx="1.5" class="s-soft"/><rect x="9.5" y="13" width="5" height="7" rx="1.5" class="s-teal-dot"/><rect x="17" y="7" width="5" height="13" rx="1.5" class="s-soft"/><rect x="24.5" y="14" width="5" height="6" rx="1.5" class="s-teal-dot"/>',
   weekday: '<rect x="1" y="12" width="3" height="8" rx="1.5" class="s-soft"/><rect x="6" y="3" width="3" height="17" rx="1.5" class="s-hot"/><rect x="11" y="11" width="3" height="9" rx="1.5" class="s-soft"/><rect x="16" y="13" width="3" height="7" rx="1.5" class="s-soft"/><rect x="21" y="12" width="3" height="8" rx="1.5" class="s-soft"/><rect x="26" y="14" width="3" height="6" rx="1.5" class="s-soft"/><rect x="31" y="13" width="3" height="7" rx="1.5" class="s-soft"/>',
   flare: '<path d="M0 5 C7 5 10 13 15 14 C21 15 27 9 34 9" class="s-line s-teal"/><path d="M0 16 C8 16 12 15.5 16 15 C21 14 22 4 26 4 C30 4 31 12 34 13" class="s-line"/><circle cx="15" cy="14" r="2.2" class="s-teal-dot"/>',
-  lag: '<path d="M0 15 C6 15 9 14.5 13 14 C18 13.5 19 4 23 4 C27 4 28 13 34 14 L34 20 L0 20 Z" class="s-area"/><path d="M0 15 C6 15 9 14.5 13 14 C18 13.5 19 4 23 4 C27 4 28 13 34 14" class="s-line"/><circle cx="13" cy="14" r="2.2" class="s-cause"/>',
   combo: '<line x1="10" x2="10" y1="0" y2="20" class="s-axis"/><rect x="10" y="2" width="6" height="3.6" rx="1.8" class="s-soft"/><rect x="10" y="8.2" width="7.5" height="3.6" rx="1.8" class="s-soft"/><rect x="10" y="14.4" width="22" height="3.6" rx="1.8" class="s-hot"/>',
-  together: '<path d="M0 16 C6 15 9 12 14 10 C20 8 26 5 34 3" class="s-line"/><path d="M0 18 C7 17 11 14 16 12.5 C22 11 27 8 34 7" class="s-line s-warm"/>',
-  apart: '<path d="M0 4 C7 5 11 8 16 10 C22 12 27 14 34 15" class="s-line"/><path d="M0 17 C7 16 11 13 16 11 C22 9 27 7 34 5" class="s-line s-teal"/>',
   trend: '<path d="M0 6 C5 4 7 8 11 6 C15 4 16 9 19 12 C23 15 27 12 34 14 L34 20 L0 20 Z" class="s-area"/><path d="M0 6 C5 4 7 8 11 6 C15 4 16 9 19 12 C23 15 27 12 34 14" class="s-line"/><line x1="16" x2="16" y1="1" y2="19" class="s-axis"/>',
 };
 

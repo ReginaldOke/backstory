@@ -2687,13 +2687,9 @@ button.prog-name { background: none; border: 0; padding: 0; color: inherit; font
 .finding-sketch .s-axis { stroke: var(--ink-3); stroke-width: 1; opacity: .6; }
 .finding-sketch .s-soft { fill: #f4908a; opacity: .55; }
 .finding-sketch .s-hot { fill: #e2687f; filter: drop-shadow(0 0 3px rgba(244, 144, 138, .6)); }
-.finding-sketch .s-track { fill: rgba(255, 255, 255, 0.07); }
-[data-theme="light"] .finding-sketch .s-track { fill: rgba(0, 0, 0, 0.06); }
-.finding-sketch .s-grey { fill: rgba(255, 255, 255, 0.3); }
-[data-theme="light"] .finding-sketch .s-grey { fill: rgba(0, 0, 0, 0.2); }
-.finding-sketch .s-up { fill: #f4908a; filter: drop-shadow(0 0 2.5px rgba(244, 144, 138, .6)); }
-.finding-sketch .s-down { fill: #74d4c0; filter: drop-shadow(0 0 2.5px rgba(116, 212, 192, .6)); }
-.finding-sketch .s-faint { opacity: .45; filter: none; }
+.finding-sketch .s-own, .finding-sketch .s-pain { fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.finding-sketch .s-own { opacity: .9; filter: drop-shadow(0 0 2px color-mix(in srgb, var(--glow) 70%, transparent)); }
+.finding-sketch .s-pain { filter: drop-shadow(0 0 2px rgba(238, 139, 58, .45)); }
 .spike-arc path { fill: none; stroke-width: 2; stroke-dasharray: 3 5; stroke-linecap: round; }
 .spike-arc circle { stroke: var(--bg); stroke-width: 2.5; }
 .spot-veil { fill: var(--bg); opacity: .62; }
