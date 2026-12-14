@@ -17,7 +17,8 @@ import { allPatterns, engineNow, engineRisks } from '../lib/pattern-list.js';
 import { LEVEL, confidenceWord } from '../lib/engine-words.js';
 // The engine's tiers as confidence levels; the older correlation words as they are
 const sureWord = c => (LEVEL[c] ? confidenceWord(c) : c);
-import { stillMinutes } from '../lib/reminders-core.js';
+import { stillMinutes, sitLead } from '../lib/reminders-core.js';
+import { sitting } from '../lib/sitting.js';
 import { smoothPath } from './chart.js';
 import { dayContent } from './lens-day.js';
 import { Body3D, webglAvailable } from './body3d.js';
@@ -52,7 +53,10 @@ export function liveNow() {
   const inHours = hours?.on && mins >= hm(hours.start) && mins < hm(hours.end);
   const stillMin = s.motionOk && s.reminder?.enabled && s.lastMovementAt && inHours ? stillMinutes(s.lastMovementAt, now, s.reminder.activeHours) : null;
   if (riskCache.key !== cache.key) riskCache = { key: cache.key, risks: engineRisks(R.snapshot(), R.factors.all(), today) };
-  return liveSignal({ story, risks: riskCache.risks, stillMin, movedAt: s.lastMovementAt, today });
+  // Near the sitting limit your check-ins point to: that comes first (lib/sitting.js), once you've sat
+  // a little since you last moved
+  const sit = inHours && stillMin >= 15 ? sitting(now) : null;
+  return liveSignal({ story, risks: riskCache.risks, stillMin, movedAt: s.lastMovementAt, today, sit: sit && sit.sat >= sit.limitMin - sitLead(sit.limitMin) ? sit : null });
 }
 
 const short = d => parseDate(d).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' });

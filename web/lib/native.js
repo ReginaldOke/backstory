@@ -2,8 +2,9 @@
 // fire with the app closed, with action buttons) and Apple Health. In a browser all of this is a no-op.
 import * as R from './repos.js';
 import { localDate, addDays } from './dates.js';
-import { parseHM, learnTravel } from './reminders-core.js';
-import { parseReminder, reminderOn } from './labels.js';
+import { parseHM, learnTravel, nextActiveTime, SIT_BURST, SIT_GAP } from './reminders-core.js';
+import { parseReminder, reminderOn, sitNudge } from './labels.js';
+import { sitting } from './sitting.js';
 import { careNotice } from './care.js';
 import { newPatterns } from './pattern-list.js';
 import { sumByDay, averageByDay, standHoursByDay, workoutsByDay } from './health-days.js';
@@ -23,6 +24,8 @@ const DAYS_AHEAD = 7; // iOS keeps at most 64 pending notifications
 const MOVE_ID = 1;
 const CARE_ID = 2;
 const PATTERN_ID = 3;
+// The two sitting nudges that follow the first (NudgeKeeper in AppViewController.swift knows these ids)
+const SIT_IDS = [11, 12];
 
 /** Listen for notification taps, and read Apple Health and motion when the app opens or comes back. */
 export async function startNative({ respond, onMotion: motionSeen }) {
@@ -119,8 +122,17 @@ async function plan() {
   // The movement reminder ahead, if there is one
   const move = R.reminders.pending();
   if (move && new Date(move.scheduledFor) > now) {
-    // Set ahead of time, so it can't know what happens before it fires: no claim about how long you've been still
-    list.push({ id: MOVE_ID, title: 'Time to move', body: 'A short walk or stretch will do.', actionTypeId: 'MOVE', schedule: { at: new Date(move.scheduledFor) }, extra: { eventId: move.id } });
+    // Set ahead of time, so it can't know what happens before it fires: no claim about how long you've been still.
+    // Nearing your sitting limit it says so, with the next two lined up ten minutes apart; a walk while the
+    // app is closed takes those two away and turns the first back into a plain nudge (NudgeKeeper)
+    const sit = move.kind === 'sit' && sitting(now);
+    const sent = sit && s.sitSent?.date === localDate(now) ? s.sitSent.n : 0;
+    const due = new Date(move.scheduledFor);
+    list.push({ id: MOVE_ID, ...(sit ? sitNudge({ limitMin: sit.limitMin, sat: sit.sat + (due - now) / 60_000, lag: sit.lag, n: sent }) : { title: 'Time to move', body: 'A short walk or stretch will do.' }), actionTypeId: 'MOVE', schedule: { at: due }, extra: { eventId: move.id } });
+    if (sit) for (let k = sent + 1; k < SIT_BURST; k++) {
+      const at = new Date(+due + (k - sent) * SIT_GAP * 60_000);
+      if (nextActiveTime(at, s.reminder.activeHours)?.getTime() === at.getTime()) list.push({ id: SIT_IDS[k - 1], ...sitNudge({ limitMin: sit.limitMin, sat: sit.sat + (at - now) / 60_000, lag: sit.lag, n: k }), actionTypeId: 'MOVE', schedule: { at }, extra: { eventId: move.id } });
+    }
   }
   // Check-ins and routines for the next week, skipping today's if they're already done
   let id = 100;

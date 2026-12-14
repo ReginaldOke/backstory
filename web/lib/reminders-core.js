@@ -2,6 +2,7 @@
 //
 // "Dead man's switch": exactly one reminder is always scheduled `intervalMin` ahead, and every wake
 // pushes it back if the user has moved since the last check.
+import { localDate } from './dates.js';
 
 export function parseHM(hm) {
   const [h, m] = hm.split(':').map(Number);
@@ -137,4 +138,49 @@ export function evaluateWake({ now, samples, cfg, pausedUntil = null, pendingAt 
     return { action: 'pushBack', at: nextActiveTime(new Date(+now + cfg.snoozeMin * 60_000), cfg.activeHours) };
   }
   return { action: 'keep' };
+}
+
+// ---------- Learned sitting limit ----------
+// When check-ins show that past so many hours of sitting your pain tends to be higher, the nudges come
+// sooner as a day's sitting nears that: three, ten minutes apart, starting a while before the limit,
+// and they stop once you move.
+export const SIT_BURST = 3, SIT_GAP = 10;
+
+/** How long before the limit they start: an hour, or less for a short limit (at least half an hour). */
+export const sitLead = limitMin => Math.max(30, Math.min(60, Math.round(limitMin * 0.2 / 15) * 15));
+
+/** Whether `at` falls inside that day's nudge hours. */
+const inHours = (at, activeHours) => { const n = nextActiveTime(at, activeHours); return !!n && +n === +at; };
+
+/**
+ * Minutes still so far today: the stretches already counted (sit: { date, min }) and the one under way.
+ * Outside the nudge hours only what's been counted.
+ */
+export function satToday(sit, lastMovementAt, now, activeHours) {
+  const done = sit?.date === localDate(now) ? sit.min : 0;
+  return done + (inHours(now, activeHours) ? stillMinutes(lastMovementAt, now, activeHours) ?? 0 : 0);
+}
+
+/** Adds a still stretch that ended at `to` (when movement began) to the day's count, which starts again each day. */
+export function addStill(sit, lastMovementAt, to, activeHours) {
+  const date = localDate(to), base = sit?.date === date ? sit.min : 0;
+  const add = inHours(to, activeHours) ? stillMinutes(lastMovementAt, to, activeHours) ?? 0 : 0;
+  return { date, min: base + add };
+}
+
+/**
+ * When the next of the stronger nudges is due, or null: as today's sitting reaches the limit less the
+ * lead, then every ten minutes after the last one until three have gone (sent: { date, n, at }).
+ * Kept to today's nudge hours, out of a pause and the times you usually travel.
+ */
+export function nextSitNudge({ now, sat, limitMin, sent, cfg, pausedUntil = null, travel = null }) {
+  const n = sent?.date === localDate(now) ? sent.n : 0;
+  if (n >= SIT_BURST) return null;
+  let t = n > 0
+    ? new Date(Math.max(+now, +new Date(sent.at) + SIT_GAP * 60_000))
+    : new Date(+now + Math.max(0, limitMin - sitLead(limitMin) - sat) * 60_000);
+  if (pausedUntil && t < new Date(pausedUntil)) t = new Date(pausedUntil);
+  t = clearOfTravel(t, travel);
+  // A day's sitting starts again tomorrow, so only today counts
+  return inHours(t, cfg.activeHours) && localDate(t) === localDate(now) ? t : null;
 }

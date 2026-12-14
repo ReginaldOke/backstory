@@ -5,7 +5,8 @@ import { motion } from './motion.js';
 import { notify, dismissKey, hasKey } from './notify.js';
 import { localDate, minutesSince } from './dates.js';
 import { startNative, syncNotifications, checkinNudge, clearDeliveredCheckin } from './native.js';
-import { parseReminder, reminderOn, stillFor } from './labels.js';
+import { parseReminder, reminderOn, stillFor, sitNudge } from './labels.js';
+import { sitting } from './sitting.js';
 
 const TICK_MS = 20_000;
 
@@ -54,24 +55,28 @@ function runWake() {
     pendingAt: pending ? new Date(pending.scheduledFor) : null, drivingNow: motion.isDriving(),
   });
   if (d.movementEndedAt) {
-    R.setSettings({ lastMovementAt: d.movementEndedAt.toISOString() });
+    const walk = samples.find(x => +new Date(x.end) === +d.movementEndedAt);
+    noteMoved(d.movementEndedAt, walk?.minutes ?? 0);
     dismissKey('move');
   }
   if (d.action === 'reschedule') schedule(d.at);
   else if (d.action === 'pushBack') R.reminders.update(pending.id, { scheduledFor: d.at.toISOString() });
 
   pending = R.reminders.pending();
-  if (!pending) return schedule(core.nextReminderTime(now, cfg, s.pausedUntil, s.travel));
+  if (!pending) return planFrom(now);
   const due = new Date(pending.scheduledFor);
+  // Nearing the sitting limit your check-ins point to: the stronger nudge comes first
+  const sit = sitNext(now);
+  if (sit && sit < due && pending.kind !== 'sit') return schedule(sit, 'sit');
   // Learned since it was set: one that lands in a usual journey moves to just after it
   const clear = due > now && core.nextActiveTime(core.clearOfTravel(due, s.travel), cfg.activeHours);
-  if (clear && +clear !== +due) return schedule(clear);
+  if (clear && +clear !== +due) return schedule(clear, pending.kind);
   // Never left waiting for a later day while today still has nudge hours to come
   const soonest = core.nextReminderTime(now, cfg, s.pausedUntil, s.travel);
   if (soonest && localDate(due) > localDate(soonest)) return schedule(soonest);
   if (due > now) return;
   // Due long ago (the page was closed): don't fire a stale reminder, start the interval again
-  if (now - due > cfg.intervalMin * 60_000) return schedule(core.nextReminderTime(now, cfg, s.pausedUntil, s.travel));
+  if (now - due > cfg.intervalMin * 60_000) return planFrom(now);
   fire(pending, now);
 }
 
@@ -80,19 +85,51 @@ function fire(ev, now) {
   for (const old of R.reminders.awaiting()) R.reminders.update(old.id, { outcome: 'ignored' });
   const still = core.stillMinutes(s.lastMovementAt, now, s.reminder.activeHours) ?? s.reminder.intervalMin;
   R.reminders.update(ev.id, { firedAt: now.toISOString(), stationaryMinutesBefore: still });
+  if (ev.kind === 'sit') {
+    const today = localDate(now), n = s.sitSent?.date === today ? s.sitSent.n : 0;
+    R.reminders.update(ev.id, { sitN: n });
+    R.setSettings({ sitSent: { date: today, n: n + 1, at: now.toISOString() } }, { quiet: true });
+  }
   showMovementBanner(R.reminders.awaiting()[0]);
   // Dead man's switch: there is always exactly one reminder ahead
-  schedule(core.nextReminderTime(now, s.reminder, s.pausedUntil, s.travel));
+  planFrom(now);
+}
+
+/** When the next of the stronger sitting nudges is due, or null. */
+function sitNext(now) {
+  const sit = sitting(now);
+  if (!sit) return null;
+  const s = R.settings();
+  return core.nextSitNudge({ now, sat: sit.sat, limitMin: sit.limitMin, sent: s.sitSent, cfg: s.reminder, pausedUntil: s.pausedUntil, travel: s.travel });
+}
+
+/** Schedules whichever comes first: the usual nudge from `from`, or a sitting one. */
+function planFrom(from, now = new Date()) {
+  const s = R.settings();
+  const usual = core.nextReminderTime(from, s.reminder, s.pausedUntil, s.travel), sit = sitNext(now);
+  return sit && (!usual || sit < usual) ? schedule(sit, 'sit') : schedule(usual);
+}
+
+/**
+ * Movement that ended at `endedAt` (lasting `minutes`): the still stretch before it joins the day's
+ * sitting, and any run of sitting nudges stops there.
+ */
+function noteMoved(endedAt, minutes = 0) {
+  const s = R.settings(), today = localDate(endedAt);
+  const sitToday = core.addStill(s.sitToday, s.lastMovementAt, new Date(+endedAt - minutes * 60_000), s.reminder.activeHours);
+  const sitSent = s.sitSent?.date === today && s.sitSent.n ? { ...s.sitSent, n: core.SIT_BURST } : s.sitSent ?? null;
+  R.setSettings({ lastMovementAt: endedAt.toISOString(), sitToday, sitSent });
 }
 
 function showMovementBanner(ev) {
   const items = R.routines.onHome()?.items ?? [];
   const idea = items.length ? ` Try: ${items[Math.floor(Math.random() * items.length)].name.toLowerCase()}.` : '';
+  const sit = ev.kind === 'sit' && sitting();
   notify({
     key: 'move',
-    title: 'Time to move',
+    ...(sit ? sitNudge({ limitMin: sit.limitMin, sat: sit.sat, lag: sit.lag, n: ev.sitN ?? 0, idea: (ev.sitN ?? 0) === 1 ? idea : '' }) : { title: 'Time to move' }),
     // Only says how long if the phone can really tell; otherwise it's simply time for a move
-    body: `${R.settings().motionOk ? `You've been still for ${stillFor(ev.stationaryMinutesBefore ?? R.settings().reminder.intervalMin)}.` : 'A short walk or stretch will do.'}${idea}`,
+    ...(sit ? {} : { body: `${R.settings().motionOk ? `You've been still for ${stillFor(ev.stationaryMinutesBefore ?? R.settings().reminder.intervalMin)}.` : 'A short walk or stretch will do.'}${idea}` }),
     actions: [
       { label: 'Moving now', primary: true, run: () => respond(ev.id, 'moved') },
       { label: 'Snooze 10 min', run: () => respond(ev.id, 'snoozed') },
@@ -106,7 +143,8 @@ function onMotion(record) {
   const { movedAt, driving } = core.readMotion(record, s.reminder);
   if (driving !== motion.isDriving()) R.setSettings({ drivingSince: driving ? new Date().toISOString() : null }, { quiet: true });
   if (!movedAt || (s.lastMovementAt && movedAt <= new Date(s.lastMovementAt))) return;
-  R.setSettings({ lastMovementAt: movedAt.toISOString() });
+  const walk = (record.periods ?? []).find(p => +new Date(p.end) === +movedAt);
+  noteMoved(movedAt, walk ? (new Date(walk.end) - new Date(walk.start)) / 60_000 : 0);
   dismissKey('move');
   reschedule(movedAt);
 }
@@ -121,7 +159,7 @@ export function respond(eventId, outcome) {
 /** The user says they just moved: resets the switch from now. */
 export function markMoved() {
   const now = new Date();
-  R.setSettings({ lastMovementAt: now.toISOString() });
+  noteMoved(now);
   dismissKey('move');
   reschedule(now);
 }
@@ -140,14 +178,14 @@ export function resume() {
 export function reschedule(from = new Date()) {
   const s = R.settings();
   if (!s.reminder.enabled) return cancelPending();
-  schedule(core.nextReminderTime(from, s.reminder, s.pausedUntil, s.travel));
+  planFrom(from);
 }
 
-function schedule(at) {
+function schedule(at, kind = null) {
   cancelPending();
   syncNotifications();
   if (!at) return null;
-  return R.reminders.create({ scheduledFor: at.toISOString(), firedAt: null, outcome: null, stationaryMinutesBefore: null });
+  return R.reminders.create({ scheduledFor: at.toISOString(), firedAt: null, outcome: null, stationaryMinutesBefore: null, ...(kind ? { kind } : {}) });
 }
 
 function cancelPending() {

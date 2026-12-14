@@ -350,6 +350,7 @@ enum NudgeKeeper {
     static let taskId = "com.reginaldoke.unfugmyback.nudge"
     private static let key = "nudgeRules"
     private static let moveId = "1" // MOVE_ID in native.js
+    private static let sitIds = ["11", "12"] // SIT_IDS in native.js: the sitting nudges that follow the first
     private static let activity = CMMotionActivityManager()
     private static let pedometer = CMPedometer()
 
@@ -394,10 +395,17 @@ enum NudgeKeeper {
                 ?? (travelling && due.timeIntervalSince(now) < 30 * 60 ? nextActive(due.addingTimeInterval(15 * 60), rules: rules) : nil)
             guard let next = later, next > due else { return done() }
             let center = UNUserNotificationCenter.current()
+            // You've moved, so a run of sitting nudges stops: the follow-ups go and the first says only it's time to move
+            if movedAt != nil { center.removePendingNotificationRequests(withIdentifiers: sitIds) }
             center.getPendingNotificationRequests { requests in
                 guard let old = requests.first(where: { $0.identifier == moveId }) else { return done() }
                 let when = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute, .second], from: next)
-                let request = UNNotificationRequest(identifier: moveId, content: old.content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false))
+                let content = old.content.mutableCopy() as! UNMutableNotificationContent
+                if movedAt != nil {
+                    content.title = "Time to move"
+                    content.body = "A short walk or stretch will do."
+                }
+                let request = UNNotificationRequest(identifier: moveId, content: content, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false))
                 center.add(request) { _ in
                     var updated = rules
                     updated["moveAt"] = ISO8601DateFormatter.withFraction.string(from: next)

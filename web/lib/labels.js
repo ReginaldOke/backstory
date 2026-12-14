@@ -85,3 +85,22 @@ export function stillFor(min) {
   const q = Math.round(min / 15) * 15, h = Math.floor(q / 60), m = q % 60;
   return `about ${h} hour${h > 1 ? 's' : ''}${m ? ` ${m} minutes` : ''}`;
 }
+
+/** "6 h", "6.5 h", "45 min": a day's sitting, rounded to the half hour. */
+export function sitHours(min) {
+  if (min < 60) return `${Math.max(5, Math.round(min / 5) * 5)} min`;
+  const h = Math.round(min / 30) / 2;
+  return `${h} h`;
+}
+
+/**
+ * The stronger nudge as a day's sitting nears the limit your check-ins point to. sat: minutes sat today
+ * when it shows. n: which of the three (0 first). lag: 0 the same day, 1 the next day, 2 two days later.
+ */
+export function sitNudge({ limitMin, sat = 0, lag = 0, n = 0, idea = '' }) {
+  const when = ['', ' the next day', ' two days later'][lag] ?? '';
+  const so = sat >= limitMin ? `${sitHours(sat)} of sitting today` : `Nearly ${sitHours(limitMin)} of sitting today`;
+  if (n === 0) return { title: so, body: `Past ${sitHours(limitMin)}, your pain has tended to be higher${when}. Get up for a few minutes now.${idea}` };
+  if (n === 1) return { title: 'Still sitting', body: `Even two minutes on your feet helps.${idea}` };
+  return { title: so, body: sat >= limitMin ? 'A short walk now could take the edge off later.' : 'A short walk now, before the hours that tend to hurt.' };
+}

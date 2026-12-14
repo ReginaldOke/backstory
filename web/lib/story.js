@@ -5,7 +5,7 @@ import { addDays, daysBetween, parseDate, fmtMinutes, localDate } from './dates.
 import { flareEpisodes, amountsByDate, painByDate, DERIVED } from './analysis.js';
 import { subjectTitle, subjectSentence } from './engine-words.js';
 import { seriesCorrelate, autocorrelation, adjustMany, sureness } from './stats.js';
-import { fmtAmount } from './labels.js';
+import { fmtAmount, sitNudge, sitHours } from './labels.js';
 import { HEALTH_LINES } from './health-days.js';
 import { regionById } from './regions.js';
 
@@ -324,9 +324,15 @@ const SITTING = /\b(sit|sitting|sat|desk|chair|computer|screen|laptop|driv|commu
  * that goes with pain above its usual two check-ins running, or pain climbing three check-ins in a row.
  * { key, title, body, lineId? }: the key changes when the situation does, so a dismissed one can come back.
  */
-export function liveSignal({ story, risks = [], stillMin = null, movedAt = null, today }) {
+export function liveSignal({ story, risks = [], stillMin = null, movedAt = null, today, sit = null }) {
   if (!story) return null;
   const sitLine = story.lines.find(l => l.bad && SITTING.test(l.name));
+  // A day's sitting near the limit your check-ins point to (sit: { factor, limitMin, lag, sat })
+  if (sit) {
+    const line = story.lines.find(l => l.id === sit.factor.id) ?? sitLine;
+    const { title, body } = sitNudge({ limitMin: sit.limitMin, sat: sit.sat, lag: sit.lag });
+    return { key: `sit.${today}`, kind: 'still', lineId: line?.id, title, body, note: `About ${keep(sitHours(sit.sat))} today` };
+  }
   const moveLine = story.lines.find(l => !l.bad && /exercise|steps|walk|routine|stretch|move/i.test(l.name));
   if (stillMin != null && stillMin >= 60 && (sitLine || moveLine)) {
     return {

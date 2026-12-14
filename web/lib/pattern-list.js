@@ -91,3 +91,28 @@ export function engineRisks(data = R.snapshot(), factors = R.factors.all(), toda
   }
   return out.sort((a, b) => b.delta - a.delta);
 }
+
+// Things logged as time spent sitting (Long sitting, or your own "Desk work", "On the sofa" and the like)
+const SITTING = /\b(sit|sitting|seated|desk|sofa|couch|slouch)/i;
+
+/**
+ * How much sitting in a day has gone with more pain, learned from your own check-ins: the cut the engine
+ * found for Long sitting (or something like it), or its usual amount when the finding is simply "with it".
+ * Only Moderate or Strong findings, since this changes when you're nudged. Returns
+ * { factor, limitMin, lag, confidence } or null.
+ */
+export function sittingLimit(data = R.snapshot(), factors = R.factors.all(), today = localDate()) {
+  let best = null;
+  for (const r of engineNow(data, factors, today).subjects) {
+    const x = r.headline, factor = r.subject.factor;
+    if (r.kind !== 'factor' || !factor || !x || x.diff < 0.5 || !['Moderate', 'Strong'].includes(x.confidence)) continue;
+    if (factor.measureType !== 'minutes' || !SITTING.test(factor.name)) continue;
+    // The cut where pain was measured to rise, if there is one; else the amount you usually log
+    const cut = x.type === 'threshold' ? x : r.threshold?.diff >= 0.5 && r.threshold.against === 'less' ? r.threshold : null;
+    const limitMin = cut ? cut.cut : r.typical;
+    // Under an hour isn't a day's sitting to plan around
+    if (!(limitMin >= 60)) continue;
+    if (!best || x.diff > best.diff) best = { factor, limitMin: Math.round(limitMin), lag: x.lag, confidence: x.confidence, diff: x.diff };
+  }
+  return best;
+}

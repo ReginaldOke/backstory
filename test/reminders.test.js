@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { nextActiveTime, isRealMovement, nextReminderTime, evaluateWake, stillMinutes, learnTravel, clearOfTravel } from '../web/lib/reminders-core.js';
+import { nextActiveTime, isRealMovement, nextReminderTime, evaluateWake, stillMinutes, learnTravel, clearOfTravel, satToday, addStill, nextSitNudge, sitLead } from '../web/lib/reminders-core.js';
 
 const allDays = (start = '08:00', end = '22:00') => Array.from({ length: 7 }, () => ({ on: true, start, end }));
 const cfg = { intervalMin: 45, minWalkMin: 2, minSteps: 150, snoozeMin: 10, activeHours: allDays() };
@@ -87,4 +87,40 @@ test('a nudge that lands on the usual train moves to just after it', () => {
   // The weekend has its own times
   assert.deepEqual(clearOfTravel(at(8, 20, 31), travel), at(8, 20, 31));
   assert.deepEqual(nextReminderTime(at(7, 30, 29), { ...cfg, activeHours: allDays('07:00') }, null, travel), at(8, 55, 29));
+});
+
+// ---------- Learned sitting limit ----------
+const iso = d => d.toISOString();
+
+test('a day of sitting counts the stretches so far plus the one under way, from the start of the hours', () => {
+  // Still since 8:00 (nudge hours start), moved at 11:00 for a while: 3 h counted
+  let sit = addStill(null, null, at(11), cfg.activeHours);
+  assert.deepEqual(sit, { date: '2026-10-28', min: 180 });
+  // Sat again from 11:30: by 13:00 that's 4 h 30 min
+  assert.equal(satToday(sit, iso(at(11, 30)), at(13), cfg.activeHours), 270);
+  // A new day starts again
+  assert.equal(satToday(sit, iso(at(11, 30)), at(9, 0, 29), cfg.activeHours), 60);
+  // Before the hours start, only what's been counted
+  assert.equal(satToday(sit, iso(at(11, 30)), at(7), cfg.activeHours), 180);
+});
+
+test('the stronger nudges start an hour before the limit, then come ten minutes apart, three in all', () => {
+  assert.equal(sitLead(360), 60);
+  assert.equal(sitLead(120), 30);
+  // 4 h sat at 13:00 with a 6 h limit: the first is due at 14:00 if you keep sitting
+  assert.deepEqual(nextSitNudge({ now: at(13), sat: 240, limitMin: 360, sent: null, cfg }), at(14));
+  // Already past it: straight away
+  assert.deepEqual(nextSitNudge({ now: at(15), sat: 330, limitMin: 360, sent: null, cfg }), at(15));
+  const sent = { date: '2026-10-28', n: 1, at: iso(at(14)) };
+  assert.deepEqual(nextSitNudge({ now: at(14, 2), sat: 302, limitMin: 360, sent, cfg }), at(14, 10));
+  assert.equal(nextSitNudge({ now: at(14, 30), sat: 330, limitMin: 360, sent: { ...sent, n: 3 }, cfg }), null);
+  // Yesterday's run doesn't count today
+  assert.deepEqual(nextSitNudge({ now: at(13, 0, 29), sat: 300, limitMin: 360, sent: { ...sent, n: 3 }, cfg }), at(13, 0, 29));
+});
+
+test('stronger nudges keep to today\'s hours and wait out a pause', () => {
+  const hours = { ...cfg, activeHours: allDays('08:00', '17:00') };
+  // Would land at 18:00, after the hours: none today
+  assert.equal(nextSitNudge({ now: at(16), sat: 240, limitMin: 360, sent: null, cfg: hours }), null);
+  assert.deepEqual(nextSitNudge({ now: at(13), sat: 330, limitMin: 360, sent: null, cfg, pausedUntil: iso(at(14)) }), at(14));
 });

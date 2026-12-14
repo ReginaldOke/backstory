@@ -5,7 +5,8 @@ import * as reminders from '../lib/reminders.js';
 import { notificationStatus } from '../lib/notify.js';
 import { isNative, testNotification, notificationSummary } from '../lib/native.js';
 import { fmtDateTime } from '../lib/dates.js';
-import { NUDGE_EVERY, everyShort } from '../lib/labels.js';
+import { NUDGE_EVERY, everyShort, sitHours } from '../lib/labels.js';
+import { sittingLimit } from '../lib/pattern-list.js';
 
 // Mon first; values are Date#getDay() indexes, as activeHours is stored
 const DAYS = [[1, 'M'], [2, 'T'], [3, 'W'], [4, 'T'], [5, 'F'], [6, 'S'], [0, 'S']];
@@ -70,6 +71,8 @@ export function openReminderSheet() {
           h('span', { class: 'hint' }, 'and'),
           h('input', { type: 'time', class: 'glass-input', value: hours.end, 'aria-label': 'To', onchange: e => setHours({ end: e.target.value }) })),
         dayChips),
+      // Once check-ins show how much sitting goes with more pain, and the phone can tell when you move
+      sitRow(s, setRem),
       h('hr', { class: 'sep' }),
       h('label', { class: 'row between' }, h('span', {}, 'Evening check-in reminder'),
         h('input', { type: 'time', class: 'glass-input narrow', value: s.checkinTime, 'aria-label': 'Check-in reminder time', onchange: e => R.setSettings({ checkinTime: e.target.value }) })),
@@ -102,4 +105,13 @@ function nativeStatus() {
       : `${n.pending} scheduled. Next: ${n.next.title}, ${fmtDateTime(n.next.at)}.`;
   }).catch(() => {});
   return line;
+}
+
+/** "Nudge sooner near 6 h of sitting": on unless turned off, shown only once there's a limit to go by. */
+function sitRow(s, setRem) {
+  const lim = s.motionOk && sittingLimit();
+  if (!lim) return null;
+  const label = `Nudge sooner near ${sitHours(lim.limitMin)} of sitting`;
+  return h('label', { class: 'row between dim-off' }, h('span', {}, label),
+    h('input', { type: 'checkbox', class: 'switch', checked: s.reminder.sitWarn !== false, 'aria-label': label, onchange: e => setRem({ sitWarn: e.target.checked }) }));
 }
