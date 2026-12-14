@@ -729,7 +729,7 @@ const BODY_ICON = '<svg viewBox="0 0 24 24" width="17" height="17" fill="none" s
 
 /**
  * A tiny version of a pattern's chart. Where there are numbers behind it, they're drawn as on its page: the
- * gap on the day and the two after, or else pain with it against without (or each alone against both
+ * gap on the day and the two after, pain at each amount for a cut, or else pain with it against without (or each alone against both
  * together, for a pair), the one that matters in coral
  * for more pain or teal for less, the rest grey, each as long as its pain next to the longest. Otherwise
  * the sketch for its kind.
@@ -738,13 +738,20 @@ export function sketchFor(x, cls = '') {
   const vals = x?.bars?.filter(v => v != null);
   if (!vals?.length && !SKETCH[x?.kind]) return null;
   const svg = svgEl('svg', { class: `finding-sketch${cls}`, viewBox: '0 0 34 20', 'aria-hidden': 'true' });
-  if (x.lags?.some(v => v != null)) {
+  if (x.steps) {
+    // Pain by amount, as the By amount chart on its page: grey under the cut, coloured over it
+    const top = Math.max(0.5, ...x.steps.map(b => b.p));
+    svg.innerHTML = x.steps.map((b, i) => {
+      const n = x.steps.length, cw = (34 - (n - 1) * 2.5) / n, tall = Math.max(2.5, (b.p / top) * 18), cx = (i * (cw + 2.5)).toFixed(1);
+      return `<rect x="${cx}" y="1" width="${cw.toFixed(1)}" height="18" rx="2.5" class="s-track"/><rect x="${cx}" y="${(19 - tall).toFixed(1)}" width="${cw.toFixed(1)}" height="${tall.toFixed(1)}" rx="2.5" class="${b.on ? (x.bad ? 's-up' : 's-down') : 's-grey'}"/>`;
+    }).join('');
+  } else if (x.lags?.some(v => v != null)) {
     // The gap on the day and the two after, as on its page: one column each, as tall as the gap, coral
     // for more pain and teal for less, the day the finding is about the brightest
     const top = Math.max(0.4, ...x.lags.map(v => Math.abs(v ?? 0)));
     svg.innerHTML = x.lags.map((v, i) => {
       const tall = Math.max(2.5, (Math.abs(v ?? 0) / top) * 18), cx = i * 13;
-      return `<rect x="${cx}" y="1" width="8" height="18" rx="2.5" class="s-track"/><rect x="${cx}" y="${(19 - tall).toFixed(1)}" width="8" height="${tall.toFixed(1)}" rx="2.5" class="${v > 0 ? 's-up' : 's-down'}${i === x.lag ? '' : ' s-faint'}"/>`;
+      return `<rect x="${cx}" y="1" width="8" height="18" rx="2.5" class="s-track"/><rect x="${cx}" y="${(19 - tall).toFixed(1)}" width="8" height="${tall.toFixed(1)}" rx="2.5" class="${v == null ? 's-grey' : v > 0 ? 's-up' : 's-down'}${i === x.lag ? '' : ' s-faint'}"/>`;
     }).join('');
   } else if (vals?.length === x.bars.length) {
     const top = Math.max(0.5, ...vals) * 1.12, n = vals.length, bh = n > 2 ? 4 : 5, gap = n > 2 ? 3 : 4;

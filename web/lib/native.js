@@ -357,8 +357,8 @@ const holdOn = () => {
 };
 const letGo = () => {
   if (isNative) App.keepAwake({ on: false }).catch(() => {});
-  else if (lock && lock !== 'asking') lock.release().catch(() => {});
-  lock = null;
+  // One still being asked for is let go when it arrives, unless a routine page wants it again by then
+  else if (lock && lock !== 'asking') { lock.release().catch(() => {}); lock = null; }
 };
 let listening = false;
 
@@ -366,7 +366,8 @@ export function keepAwake() {
   if (!listening) {
     listening = true;
     document.addEventListener('visibilitychange', holdOn);
-    document.addEventListener('pointerdown', () => { if (awake && !lock) holdOn(); }, true);
+    // In a browser, a touch asks again if the lock was dropped (the app's own setting doesn't drop)
+    if (!isNative) document.addEventListener('pointerdown', () => { if (awake && !lock) holdOn(); }, true);
   }
   awake++;
   holdOn();
