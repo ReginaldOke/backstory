@@ -772,11 +772,12 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
   }
 
   // ----- Touch -----
-  // One finger across the days: they follow it, and on letting go it settles on the next moment that way
-  // at the speed the finger was moving, or back on this one after a small nudge (in the overview the days
-  // just glide to a stop). Past the first or last moment they give like a rubber band, and the frame leans
-  // with the drag. Two fingers pinch the days narrower or wider around the point between them: pinch in
-  // far enough and it settles on the overview, spread out of that and it dives into the nearest moment.
+  // One finger across the days: they follow it. Let go with a quick flick and it goes on to the next
+  // finding that way, just as the chevrons do; drag slowly and it rests on whichever day you let go on
+  // (a finding only if you stop on its day). In the overview the days just glide to a stop. Two fingers
+  // side by side move through the days the same slow way; pinched together or apart they make the days
+  // narrower or wider around the point between them: pinch in far enough and it settles on the
+  // overview, spread out of that and it dives into the nearest moment.
   // Pulling down dismisses it. A tap on a ring goes to that moment; a double tap goes out or back in.
   const fingers = new Map();
   let drag = null, pinch = null, held = false, lastTap = null;
@@ -793,7 +794,7 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
       tweens.delete('center'); tweens.delete('dayW'); tween('drag', 0, 300, easeOut);
       if (drag?.pull) springBack();
       drag = null;
-      pinch = { d0: Math.max(30, Math.hypot(p.x - q.x, p.y - q.y)), w0: v.dayW, day: dayUnder((p.x + q.x) / 2) };
+      pinch = { d0: Math.max(30, Math.hypot(p.x - q.x, p.y - q.y)), w0: v.dayW, day: dayUnder((p.x + q.x) / 2), samples: [{ t: performance.now(), x: (p.x + q.x) / 2 }] };
       held = true;
       return;
     }
@@ -810,7 +811,9 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
       // Past the widest and narrowest, it gives a little and springs back on letting go
       const want = pinch.w0 * (d / pinch.d0), lo = minDayW() * 0.85, hi = 96;
       v.dayW = want < lo ? lo * (want / lo) ** 0.3 : want > hi ? hi * (want / hi) ** 0.3 : want;
-      v.center = pinch.day - (mid - stageX() - W / 2) / v.dayW;
+      v.center = clamp(pinch.day - (mid - stageX() - W / 2) / v.dayW, 0, n - 1);
+      pinch.samples.push({ t: performance.now(), x: mid });
+      if (pinch.samples.length > 12) pinch.samples.shift();
       return;
     }
     if (!drag || e.pointerId !== drag.id) return;
@@ -819,7 +822,7 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
       if (Math.hypot(dx, dy) < 7) return;
       // Down from the headline at the top of the page pulls the view away; other up and down is scrolling
       drag.axis = Math.abs(dx) >= Math.abs(dy) ? 'x' : dy > 0 && scroller.scrollTop <= 0 && !drag.scrub ? 'pull' : 'none';
-      drag.x = e.clientX; drag.y = e.clientY; drag.center = v.center;
+      drag.x = e.clientX; drag.y = e.clientY; drag.center = v.center; drag.axT = now;
       if (drag.axis === 'x') { for (const k of ['center', 'dayW']) { tweens.delete(k); springs.delete(k); } }
       drag.samples = [{ t: now, x: e.clientX }];
       if (drag.axis === 'pull') drag.pull = true;
@@ -878,7 +881,12 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
         const stopW = frameOf(overview ? stops[lens][index[lens]] : stop()).dayW, allW = frameOf(overviewStop).dayW;
         if (!overview && v.dayW < stopW * 0.72) setOverview(true);
         else if (overview && v.dayW > allW * 1.45) diveAt(p.day);
-        else show(0, 600, easeOut);
+        // Hardly pinched at all, just moved sideways: through the days, resting on the one it stops at,
+        // the days back to the width they were
+        else if (v.dayW / p.w0 > 0.8 && v.dayW / p.w0 < 1.25) {
+          tween('dayW', p.w0, 450, easeOut);
+          settle(-speedOf(p.samples) / v.dayW, true);
+        } else show(0, 600, easeOut);
       }
       if (!fingers.size) held = false;
       return;
@@ -904,21 +912,36 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
     // Where the finger last was (a cancelled touch can report nowhere), and its speed over its last tenth
     // of a second: none if it had stopped before lifting
     const s = d.samples ?? [], now = performance.now(), dx = (s.at(-1)?.x ?? d.x) - d.x;
-    const recent = now - (s.at(-1)?.t ?? 0) < 60 ? s.filter(p => now - p.t < 100) : [];
-    const vx = recent.length >= 2 ? (recent.at(-1).x - recent[0].x) / Math.max(16, recent.at(-1).t - recent[0].t) : 0;
-    // A flick goes on to the next finding that way from where the days are now, never back to one the
-    // drag already passed; a slower drag scrolls freely, landing on a finding only if it stops near one
-    const dir = vx < 0 ? 1 : -1, ahead = !overview && Math.abs(vx) > FLICK && Math.abs(dx) > 24 ? findingAhead(dir) : -1;
-    if (ahead >= 0) {
-      free = null;
-      index[lens] = ahead;
-      vibrate(8);
-      show(dir, 900, easeOut, -vx / v.dayW);
-      return;
-    }
-    settle(-vx / v.dayW);
+    const vx = speedOf(s);
+    // A flick (fast at the end, or short and over quickly) does what the chevrons do; anything slower
+    // scrolls freely and rests on the day it stops at
+    const quick = !overview && Math.abs(dx) > 14 && (Math.abs(vx) > FLICK || (now - (d.axT ?? d.t0) < 260 && Math.abs(dx) > 26));
+    if (quick) { swipeStep(dx < 0 ? 1 : -1, -vx / v.dayW); return; }
+    settle(-vx / v.dayW, true);
   };
-  const FLICK = 0.45; // px per ms
+  const FLICK = 0.35; // px per ms
+  // How fast the finger was going over its last tenth of a second: none if it had stopped before lifting
+  function speedOf(s = []) {
+    const now = performance.now(), recent = now - (s.at(-1)?.t ?? 0) < 60 ? s.filter(p => now - p.t < 100) : [];
+    return recent.length >= 2 ? (recent.at(-1).x - recent[0].x) / Math.max(16, recent.at(-1).t - recent[0].t) : 0;
+  }
+  /**
+   * A flick: on to the next finding that way, as the chevrons go. If the drag already carried the days
+   * past it, the one after, so it never turns back; with none left that way, back to where it was.
+   */
+  function swipeStep(d, vel) {
+    let j;
+    if (free) j = findingAhead(d);
+    else {
+      const x = stops[lens][index[lens] + d];
+      j = !x ? -1 : (frameOf(x).center - v.center) * d < -0.5 ? findingAhead(d) : index[lens] + d;
+    }
+    if (j < 0) { if (free) settle(0, true); else show(0, 650, easeOut, vel); return; }
+    free = null;
+    index[lens] = j;
+    vibrate(8);
+    show(d, 900, easeOut, vel);
+  }
   /** The first finding past where the days are now, in direction d (1 on in time, -1 back), or -1. */
   function findingAhead(d) {
     const list = stops[lens], c = v.center;
@@ -928,13 +951,15 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
   // the dot instead, carried there from the same speed; anywhere else it rests on the nearest day, and
   // the words above tell that day.
   const TAU = 1000 / SLOPE * 1.625; // how far a glide carries for its speed: matches glide()'s decay
-  function settle(vel) {
+  function settle(vel, scrub = false) {
     if (overview) {
       glide(clamp(Math.round(v.center + vel * TAU), overviewStop.span[0], n - 1), vel);
       return;
     }
-    const rest = clamp(v.center + vel * TAU, 0, n - 1);
-    const reach = Math.max(0.6, 64 / v.dayW);
+    // Moving through the days by hand coasts only a little past the finger, so it stops about where you let go
+    const rest = clamp(v.center + vel * TAU * (scrub ? 0.5 : 1), 0, n - 1);
+    // By hand, it takes stopping on a finding's own day to land on it; otherwise anywhere close by will do
+    const reach = scrub ? Math.max(0.5, 14 / v.dayW) : Math.max(0.6, 64 / v.dayW);
     let near = -1, best = Infinity;
     // Still moving when it was let go: only findings that way count, so it never jolts back the other way
     const way = Math.abs(vel * v.dayW) > 0.08 ? Math.sign(vel) : 0;
@@ -1004,7 +1029,7 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
     v.center = clamp(v.center + d / v.dayW, 0, n - 1);
     clearTimeout(wheelTimer);
     // A trackpad keeps sending its own glide after the fingers lift, so settle only once it's quiet
-    wheelTimer = setTimeout(() => settle(0), 140);
+    wheelTimer = setTimeout(() => settle(0, true), 140);
   }, { passive: false });
   const onKey = e => {
     if (e.key === 'Escape') close();
