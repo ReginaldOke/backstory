@@ -925,32 +925,24 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
     return recent.length >= 2 ? (recent.at(-1).x - recent[0].x) / Math.max(16, recent.at(-1).t - recent[0].t) : 0;
   }
   /**
-   * A flick: on to the next finding that way, as the chevrons go. If the drag already carried the days
-   * past it, the one after, so it never turns back. With none left that way it goes back to the finding
-   * it was on, or from a day between findings to the nearest one.
+   * A flick: on to the nearest finding the way the days were swiped, so the chart always carries on the
+   * way your finger went. Moments are in date order, so that's the same as the chevrons; patterns go
+   * by strength under the chevrons, but a swipe still follows the days. With none that way, they glide on.
    */
   function swipeStep(d, vel) {
-    let j;
-    if (free) j = findingAhead(d);
-    else {
-      const x = stops[lens][index[lens] + d];
-      // Findings in date order (moments): if the drag already carried the days past the next one, the one
-      // after. Patterns go by strength, so there it's simply the next in the list, as the chevrons go.
-      const dated = stops[lens].every((y, k, a) => !k || frameOf(y).center >= frameOf(a[k - 1]).center);
-      j = !x ? -1 : dated && (frameOf(x).center - v.center) * d < -0.5 ? findingAhead(d) : index[lens] + d;
-    }
-    // Nothing more that way: from a day between findings, the nearest one, so a flick always lands on one
-    if (j < 0 && free) j = stops[lens].reduce((b, x, k) => (b < 0 || Math.abs(frameOf(x).center - v.center) < Math.abs(frameOf(stops[lens][b]).center - v.center) ? k : b), -1);
-    if (j < 0) { show(0, 650, easeOut, vel); return; }
+    // From the finding it's on (or still gliding to), unless the drag already took the days further that way
+    const on = free || overview ? v.center : frameOf(stop()).center;
+    const j = findingAhead(d, d > 0 ? Math.max(on, v.center) : Math.min(on, v.center));
+    // No finding at all that way: the days glide on a few at least, rather than snapping back
+    if (j < 0) { settle(d * Math.max(Math.abs(vel), 3 / TAU)); return; }
     free = null;
     index[lens] = j;
     vibrate(8);
     show(d, 900, easeOut, vel);
   }
   /** The first finding past where the days are now, in direction d (1 on in time, -1 back), or -1. */
-  function findingAhead(d) {
+  function findingAhead(d, c = v.center) {
     // The nearest in time that way (patterns aren't in date order, so not just the next in the list)
-    const c = v.center;
     let best = -1, far = Infinity;
     stops[lens].forEach((x, j) => { const gap = (frameOf(x).center - c) * d; if (gap > 0.5 && gap < far) { far = gap; best = j; } });
     return best;
