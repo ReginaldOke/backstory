@@ -7,9 +7,9 @@
 // emerging).
 import { h, s, toast, vibrate, sheet } from '../lib/ui.js';
 import * as R from '../lib/repos.js';
-import { localDate, parseDate, daysBetween, dayLabel } from '../lib/dates.js';
+import { localDate, parseDate, daysBetween } from '../lib/dates.js';
 import { painRange, painColour, PAIN_STOPS } from '../lib/pain-colour.js';
-import { storyOf, liveSignal, weekTrend, standout } from '../lib/story.js';
+import { storyOf, liveSignal, weekTrend } from '../lib/story.js';
 import { findingsOf } from '../lib/findings.js';
 import { meaningfulChanges } from '../lib/routine-changes.js';
 import { flareEpisodes } from '../lib/analysis.js';
@@ -639,8 +639,8 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
   }
   function setHead(st, dir) {
     // A small label over the headline: what kind of finding, and how sure (Strong, Clear, Early sign)
-    const card = h('div', { class: `lens-card tone-${st.tone}` },
-      h('h2', { class: 'lens-title' }, st.title),
+    const card = h('div', { class: `lens-card tone-${st.tone}${st.title ? '' : ' plain'}` },
+      st.title ? h('h2', { class: 'lens-title' }, st.title) : null,
       st.body ? h('p', { class: 'lens-sub' }, st.body) : null,
       // The day's note, in your own words
       st.quote ? h('blockquote', { class: 'lens-quote' }, `“${st.quote}”`) : null,
@@ -721,67 +721,24 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
     return true;
   }
   /**
-   * A day that isn't one of the findings. It only gets words when it earns them: a flare logged, pain well
-   * off your usual, or a harder or easier day with something that stood out. Any other day just shows its score.
+   * A day that isn't one of the findings: one quiet line, so it never reads like a finding. Pain against
+   * your usual (and a flare-up if you logged one), or for a day with no check-in, that and a way to add one.
    */
-  /** " Your lowest in 9 days." when a day's pain is the lowest (or highest) for a week or more before it. */
-  function standing(k) {
-    const p = story.days[k].pain, span = dir => {
-      let j = k - 1;
-      while (j >= 0 && (story.days[j].pain == null || (dir < 0 ? story.days[j].pain > p : story.days[j].pain < p))) j--;
-      return k - j;
-    };
-    const lo = span(-1), hi = span(1), [len, word] = lo >= hi ? [lo, 'lowest'] : [hi, 'highest'];
-    if (len < 7) return '';
-    // From the very start of what you've logged, it's the lowest or highest yet
-    const all = len > k;
-    return all ? ` Your ${word} yet.` : ` Your ${word} in ${len >= 14 && len % 7 === 0 ? `${len / 7} weeks` : `${len} days`}.`;
-  }
-  /** The first line of a day's note, in your own words. */
-  function noteOn(date) {
-    const t = (R.snapshot().dailyEntries.find(e => e.date === date)?.notes ?? '').replace(/\s+/g, ' ').trim();
-    if (!t) return null;
-    const first = t.match(/^.{12,}?[.!?](?=\s|$)/)?.[0] ?? t;
-    return first.length > 90 ? `${first.slice(0, 88).replace(/\s+\S*$/, '')}…` : first;
-  }
   function freeAt(k) {
     const day = story.days[k], p = day?.pain;
-    const off = p == null ? 0 : p - usualPain, dir = Math.sign(off);
-    const extra = p == null || !dir ? { text: '', items: [] } : standout(drawn, k, dir);
-    const flared = R.flares.onDate(day.date).length > 0;
-    const worth = p != null && (flared || Math.abs(off) >= 2 || (dir !== 0 && extra.items.length > 0));
+    if (!day) return;
+    const off = p == null ? 0 : p - usualPain, u = Math.round(usualPain);
+    const flared = p != null && R.flares.onDate(day.date).length > 0;
+    const vs = Math.abs(off) < 1 ? 'about your usual' : `${Math.abs(off) >= 2 ? 'well' : 'a bit'} ${off > 0 ? 'above' : 'below'} your usual ${u}`;
     free = {
-      id: `day.${k}`, kind: 'day', frame: 'free', i: k, tone: dir > 0 ? 'bad' : dir < 0 ? 'good' : 'now',
-      title: flared ? `You logged a flare-up, ${p}/10` : `${dir > 0 ? 'A harder' : 'An easier'} day than usual, ${p}/10`,
-      body: extra.text,
-      relevant: extra.items.map(x => x.id), lineId: extra.items[0]?.id,
-      callout: p == null ? null : extra.items[0] ? { from: { line: extra.items[0].id, i: extra.items[0].day }, to: { i: k }, text: `${p}/10` } : { to: { i: k }, text: `${p}/10` },
+      id: `day.${k}`, kind: 'day', frame: 'free', i: k, tone: 'now', title: '', callout: null,
+      body: p == null ? (day.date === localDate() ? 'No check-in yet.' : 'No check-in this day.') : flared ? `Pain ${p}/10, and you logged a flare-up.` : `Pain ${p}/10, ${vs}.`,
+      action: p == null ? { href: `#/checkin?date=${day.date}`, label: 'Check in' } : null,
     };
     leadTo(500);
-    tag.textContent = free.callout?.text ?? '';
+    tag.textContent = '';
     tagSize = null;
-    // Any other checked-in day still says how it went: its date, pain against your usual, how it stands
-    // against the days before it when that's been a while, and its note in your own words
-    const run = p == null ? '' : standing(k);
-    if (p != null && !worth) {
-      const u = Math.round(usualPain);
-      Object.assign(free, {
-        tone: 'now', title: dayLabel(day.date),
-        body: `Pain ${p}/10, ${Math.abs(off) < 1 ? 'about your usual' : `a bit ${off > 0 ? 'above' : 'below'} your usual ${u}`}.${run}`,
-        quote: noteOn(day.date),
-      });
-    } else if (worth && run) free.body = `${free.body ? `${free.body} ` : ''}${run.trim()}`;
-    // A day with no check-in says so, with a way to fill it in, rather than leaving the top of the view empty
-    const empty = p == null && !!day;
-    if (empty) {
-      const today = day.date === localDate();
-      Object.assign(free, { tone: 'now', title: dayLabel(day.date), body: today ? 'No check-in yet.' : 'No check-in this day.', action: { href: `#/checkin?date=${day.date}`, label: 'Check in' } });
-    }
-    // A day with nothing to say gets no dot or score either: just the cursor
-    if (!worth) free.callout = null;
-    tag.textContent = free.callout?.text ?? '';
-    if (p != null || empty) setHead(free, 0);
-    else { const old = head.querySelector('.lens-card:not(.out)'); if (old) { old.style.setProperty('--to', '0px'); old.classList.add('out'); setTimeout(() => old.remove(), 420); } }
+    setHead(free, 0);
     [...dots.children].forEach(x => x.classList.remove('on'));
     count.textContent = '';
     pagerEnds();
