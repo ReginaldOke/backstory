@@ -724,6 +724,26 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
    * A day that isn't one of the findings. It only gets words when it earns them: a flare logged, pain well
    * off your usual, or a harder or easier day with something that stood out. Any other day just shows its score.
    */
+  /** " Your lowest in 9 days." when a day's pain is the lowest (or highest) for a week or more before it. */
+  function standing(k) {
+    const p = story.days[k].pain, span = dir => {
+      let j = k - 1;
+      while (j >= 0 && (story.days[j].pain == null || (dir < 0 ? story.days[j].pain > p : story.days[j].pain < p))) j--;
+      return k - j;
+    };
+    const lo = span(-1), hi = span(1), [len, word] = lo >= hi ? [lo, 'lowest'] : [hi, 'highest'];
+    if (len < 7) return '';
+    // From the very start of what you've logged, it's the lowest or highest yet
+    const all = len > k;
+    return all ? ` Your ${word} yet.` : ` Your ${word} in ${len >= 14 && len % 7 === 0 ? `${len / 7} weeks` : `${len} days`}.`;
+  }
+  /** The first line of a day's note, in your own words. */
+  function noteOn(date) {
+    const t = (R.snapshot().dailyEntries.find(e => e.date === date)?.notes ?? '').replace(/\s+/g, ' ').trim();
+    if (!t) return null;
+    const first = t.match(/^.{12,}?[.!?](?=\s|$)/)?.[0] ?? t;
+    return first.length > 90 ? `${first.slice(0, 88).replace(/\s+\S*$/, '')}…` : first;
+  }
   function freeAt(k) {
     const day = story.days[k], p = day?.pain;
     const off = p == null ? 0 : p - usualPain, dir = Math.sign(off);
@@ -740,6 +760,17 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
     leadTo(500);
     tag.textContent = free.callout?.text ?? '';
     tagSize = null;
+    // Any other checked-in day still says how it went: its date, pain against your usual, how it stands
+    // against the days before it when that's been a while, and its note in your own words
+    const run = p == null ? '' : standing(k);
+    if (p != null && !worth) {
+      const u = Math.round(usualPain);
+      Object.assign(free, {
+        tone: 'now', title: dayLabel(day.date),
+        body: `Pain ${p}/10, ${Math.abs(off) < 1 ? 'about your usual' : `a bit ${off > 0 ? 'above' : 'below'} your usual ${u}`}.${run}`,
+        quote: noteOn(day.date),
+      });
+    } else if (worth && run) free.body = `${free.body ? `${free.body} ` : ''}${run.trim()}`;
     // A day with no check-in says so, with a way to fill it in, rather than leaving the top of the view empty
     const empty = p == null && !!day;
     if (empty) {
@@ -749,7 +780,7 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
     // A day with nothing to say gets no dot or score either: just the cursor
     if (!worth) free.callout = null;
     tag.textContent = free.callout?.text ?? '';
-    if (worth || empty) setHead(free, 0);
+    if (p != null || empty) setHead(free, 0);
     else { const old = head.querySelector('.lens-card:not(.out)'); if (old) { old.style.setProperty('--to', '0px'); old.classList.add('out'); setTimeout(() => old.remove(), 420); } }
     [...dots.children].forEach(x => x.classList.remove('on'));
     count.textContent = '';
@@ -938,16 +969,22 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
   }
   /**
    * A flick: on to the next finding that way, as the chevrons go. If the drag already carried the days
-   * past it, the one after, so it never turns back; with none left that way, back to where it was.
+   * past it, the one after, so it never turns back. With none left that way it goes back to the finding
+   * it was on, or from a day between findings to the nearest one.
    */
   function swipeStep(d, vel) {
     let j;
     if (free) j = findingAhead(d);
     else {
       const x = stops[lens][index[lens] + d];
-      j = !x ? -1 : (frameOf(x).center - v.center) * d < -0.5 ? findingAhead(d) : index[lens] + d;
+      // Findings in date order (moments): if the drag already carried the days past the next one, the one
+      // after. Patterns go by strength, so there it's simply the next in the list, as the chevrons go.
+      const dated = stops[lens].every((y, k, a) => !k || frameOf(y).center >= frameOf(a[k - 1]).center);
+      j = !x ? -1 : dated && (frameOf(x).center - v.center) * d < -0.5 ? findingAhead(d) : index[lens] + d;
     }
-    if (j < 0) { if (free) settle(0, true); else show(0, 650, easeOut, vel); return; }
+    // Nothing more that way: from a day between findings, the nearest one, so a flick always lands on one
+    if (j < 0 && free) j = stops[lens].reduce((b, x, k) => (b < 0 || Math.abs(frameOf(x).center - v.center) < Math.abs(frameOf(stops[lens][b]).center - v.center) ? k : b), -1);
+    if (j < 0) { show(0, 650, easeOut, vel); return; }
     free = null;
     index[lens] = j;
     vibrate(8);
@@ -955,8 +992,11 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
   }
   /** The first finding past where the days are now, in direction d (1 on in time, -1 back), or -1. */
   function findingAhead(d) {
-    const list = stops[lens], c = v.center;
-    return d > 0 ? list.findIndex(x => frameOf(x).center > c + 0.5) : list.map(x => frameOf(x).center < c - 0.5).lastIndexOf(true);
+    // The nearest in time that way (patterns aren't in date order, so not just the next in the list)
+    const c = v.center;
+    let best = -1, far = Infinity;
+    stops[lens].forEach((x, j) => { const gap = (frameOf(x).center - c) * d; if (gap > 0.5 && gap < far) { far = gap; best = j; } });
+    return best;
   }
   // Glide on at the finger's speed and slow to a stop. Coming to rest near a finding's dot, it lands on
   // the dot instead, carried there from the same speed; anywhere else it rests on the nearest day, and
@@ -1036,7 +1076,7 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
   // the trackpad sends on after the fingers lift is let go by); two fingers moved slowly go through the days
   // and rest on the one they stop at
   let wheelAt = 0, wheelV = 0, wheelTimer = 0, wg = null;
-  const WHEEL_FLICK = 1.1; // px per ms, from the start of the swipe
+  const WHEEL_FLICK = 0.9; // px per ms
   stage.addEventListener('wheel', e => {
     e.preventDefault();
     // A trackpad pinch arrives as a wheel with ctrl held: out to the overview, or back in
@@ -1047,19 +1087,22 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
       else if (e.deltaY < 0 && overview) diveAt(dayUnder(e.clientX));
       return;
     }
-    const across = Math.abs(e.deltaX) > Math.abs(e.deltaY);
-    const d = (across ? e.deltaX : e.deltaY) * (e.deltaMode === 1 ? 16 : 1);
+    const unit = e.deltaMode === 1 ? 16 : 1, across = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+    const d = (across ? e.deltaX : e.deltaY) * unit;
     const now = performance.now();
     // A pause between events starts a new swipe, and so does speeding up again while the last one's glide fades (a glide only ever slows)
-    if (!wg || now - wheelAt > 160 || (wg.done && Math.abs(d) >= 15 && Math.abs(d) > Math.abs(wg.last) + 6)) wg = { t0: now, dx: 0, done: false, last: 0 };
+    if (!wg || now - wheelAt > 160 || (wg.done && wg.fell && Math.abs(d) >= 15 && Math.abs(d) > Math.abs(wg.last) + 6)) wg = { t0: now, dx: 0, ax: 0, ay: 0, peak: 0, done: false, fell: false, last: 0 };
+    if (wg.done && Math.abs(d) < Math.abs(wg.last)) wg.fell = true; // its glide has begun to fade
     wg.last = d;
     wheelV = now - wheelAt < 80 ? 0.6 * wheelV + 0.4 * (d / Math.max(8, now - wheelAt)) : 0;
     wheelAt = now;
     clearTimeout(wheelTimer);
     if (wg.done) { wheelTimer = setTimeout(() => { wg = null; }, 160); return; }
-    wg.dx += d;
-    const took = now - wg.t0;
-    if (!overview && across && took < 240 && Math.abs(wg.dx) > 40 && Math.abs(wg.dx) / Math.max(16, took) > WHEEL_FLICK) {
+    wg.dx += d; wg.ax += Math.abs(e.deltaX * unit); wg.ay += Math.abs(e.deltaY * unit);
+    // How fast it's going at its fastest, over the last few events: a swipe that starts gently still counts
+    wg.peak = Math.max(wg.peak, Math.abs(wheelV));
+    const took = now - wg.t0, sideways = wg.ax > wg.ay * 1.2;
+    if (!overview && sideways && Math.abs(wg.dx) > 30 && (wg.peak > WHEEL_FLICK || (took < 240 && Math.abs(wg.dx) / Math.max(16, took) > WHEEL_FLICK))) {
       wg.done = true;
       swipeStep(wg.dx > 0 ? 1 : -1, wheelV / v.dayW);
       wheelTimer = setTimeout(() => { wg = null; }, 160);
