@@ -828,7 +828,9 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
       if (Math.hypot(dx, dy) < 7) return;
       // Down from the headline at the top of the page pulls the view away; other up and down is scrolling
       drag.axis = Math.abs(dx) >= Math.abs(dy) ? 'x' : dy > 0 && scroller.scrollTop <= 0 && !drag.scrub ? 'pull' : 'none';
-      drag.x = e.clientX; drag.y = e.clientY; drag.center = v.center; drag.axT = now;
+      // Sideways, the days start from where the finger first touched, so none of the drag is lost
+      if (drag.axis !== 'x') drag.x = e.clientX;
+      drag.y = e.clientY; drag.center = v.center; drag.axT = now;
       if (drag.axis === 'x') { for (const k of ['center', 'dayW']) { tweens.delete(k); springs.delete(k); } }
       drag.samples = [{ t: now, x: e.clientX }];
       if (drag.axis === 'pull') drag.pull = true;
@@ -923,6 +925,9 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
     // scrolls freely and rests on the day it stops at
     const quick = !overview && Math.abs(dx) > 14 && (Math.abs(vx) > FLICK || (now - (d.axT ?? d.t0) < 260 && Math.abs(dx) > 26));
     if (quick) { swipeStep(dx < 0 ? 1 : -1, -vx / v.dayW); return; }
+    // The days trail the finger by a frame or two: catch them up to where it lifted, so it rests on the
+    // day that was under it
+    if (s.length) v.center = clamp(d.center - dx / v.dayW, 0, n - 1);
     settle(-vx / v.dayW, true);
   };
   const FLICK = 0.3; // px per ms
@@ -964,8 +969,19 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
     }
     // Moving through the days by hand coasts only a little past the finger, so it stops about where you let go
     const rest = clamp(v.center + vel * TAU * (scrub ? 0.5 : 1), 0, n - 1);
-    // By hand, it takes stopping on a finding's own day to land on it; otherwise anywhere close by will do
-    const reach = scrub ? Math.max(0.5, 14 / v.dayW) : Math.max(0.6, 64 / v.dayW);
+    // By hand, it rests on the day it stops nearest, and that's a finding only if it's the finding's own day
+    if (scrub) {
+      const k = Math.round(rest), j = stops[lens].findIndex(x => Math.round(frameOf(x).center) === k);
+      if (j >= 0) {
+        if (j !== index[lens] || free) vibrate(8);
+        const dir = free ? 0 : Math.sign(j - index[lens]);
+        free = null;
+        index[lens] = j;
+        show(dir, 900, easeOut, vel);
+      } else { glide(k, vel); freeAt(k); }
+      return;
+    }
+    const reach = Math.max(0.6, 64 / v.dayW);
     let near = -1, best = Infinity;
     // Still moving when it was let go: only findings that way count, so it never jolts back the other way
     const way = Math.abs(vel * v.dayW) > 0.08 ? Math.sign(vel) : 0;
