@@ -7,7 +7,7 @@
 // emerging).
 import { h, s, toast, vibrate, sheet } from '../lib/ui.js';
 import * as R from '../lib/repos.js';
-import { localDate, parseDate, daysBetween } from '../lib/dates.js';
+import { localDate, parseDate, daysBetween, dayLabel } from '../lib/dates.js';
 import { painRange, painColour, PAIN_STOPS } from '../lib/pain-colour.js';
 import { storyOf, liveSignal, weekTrend, standout } from '../lib/story.js';
 import { findingsOf } from '../lib/findings.js';
@@ -740,10 +740,16 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
     leadTo(500);
     tag.textContent = free.callout?.text ?? '';
     tagSize = null;
+    // A day with no check-in says so, with a way to fill it in, rather than leaving the top of the view empty
+    const empty = p == null && !!day;
+    if (empty) {
+      const today = day.date === localDate();
+      Object.assign(free, { tone: 'now', title: dayLabel(day.date), body: today ? 'No check-in yet.' : 'No check-in this day.', action: { href: `#/checkin?date=${day.date}`, label: 'Check in' } });
+    }
     // A day with nothing to say gets no dot or score either: just the cursor
     if (!worth) free.callout = null;
     tag.textContent = free.callout?.text ?? '';
-    if (worth) setHead(free, 0);
+    if (worth || empty) setHead(free, 0);
     else { const old = head.querySelector('.lens-card:not(.out)'); if (old) { old.style.setProperty('--to', '0px'); old.classList.add('out'); setTimeout(() => old.remove(), 420); } }
     [...dots.children].forEach(x => x.classList.remove('on'));
     count.textContent = '';
@@ -919,7 +925,7 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
     if (quick) { swipeStep(dx < 0 ? 1 : -1, -vx / v.dayW); return; }
     settle(-vx / v.dayW, true);
   };
-  const FLICK = 0.35; // px per ms
+  const FLICK = 0.3; // px per ms
   // How fast the finger was going over its last tenth of a second: none if it had stopped before lifting
   function speedOf(s = []) {
     const now = performance.now(), recent = now - (s.at(-1)?.t ?? 0) < 60 ? s.filter(p => now - p.t < 100) : [];
