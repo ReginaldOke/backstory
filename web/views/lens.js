@@ -1016,7 +1016,11 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
       diveAt(stops.moments[best.j].i, Math.sign(best.j - index.moments));
     }
   }
-  let wheelAt = 0, wheelV = 0, wheelTimer = 0;
+  // A trackpad: two fingers swiped quickly across go on to the next finding, as the chevrons do (the glide
+  // the trackpad sends on after the fingers lift is let go by); two fingers moved slowly go through the days
+  // and rest on the one they stop at
+  let wheelAt = 0, wheelV = 0, wheelTimer = 0, wg = null;
+  const WHEEL_FLICK = 1.1; // px per ms, from the start of the swipe
   stage.addEventListener('wheel', e => {
     e.preventDefault();
     // A trackpad pinch arrives as a wheel with ctrl held: out to the overview, or back in
@@ -1027,15 +1031,28 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
       else if (e.deltaY < 0 && overview) diveAt(dayUnder(e.clientX));
       return;
     }
-    const d = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * (e.deltaMode === 1 ? 16 : 1);
-    for (const k of ['center', 'dayW']) { tweens.delete(k); springs.delete(k); }
+    const across = Math.abs(e.deltaX) > Math.abs(e.deltaY);
+    const d = (across ? e.deltaX : e.deltaY) * (e.deltaMode === 1 ? 16 : 1);
     const now = performance.now();
+    // A pause between events starts a new swipe, and so does speeding up again while the last one's glide fades (a glide only ever slows)
+    if (!wg || now - wheelAt > 160 || (wg.done && Math.abs(d) >= 15 && Math.abs(d) > Math.abs(wg.last) + 6)) wg = { t0: now, dx: 0, done: false, last: 0 };
+    wg.last = d;
     wheelV = now - wheelAt < 80 ? 0.6 * wheelV + 0.4 * (d / Math.max(8, now - wheelAt)) : 0;
     wheelAt = now;
-    v.center = clamp(v.center + d / v.dayW, 0, n - 1);
     clearTimeout(wheelTimer);
+    if (wg.done) { wheelTimer = setTimeout(() => { wg = null; }, 160); return; }
+    wg.dx += d;
+    const took = now - wg.t0;
+    if (!overview && across && took < 240 && Math.abs(wg.dx) > 40 && Math.abs(wg.dx) / Math.max(16, took) > WHEEL_FLICK) {
+      wg.done = true;
+      swipeStep(wg.dx > 0 ? 1 : -1, wheelV / v.dayW);
+      wheelTimer = setTimeout(() => { wg = null; }, 160);
+      return;
+    }
+    for (const k of ['center', 'dayW']) { tweens.delete(k); springs.delete(k); }
+    v.center = clamp(v.center + d / v.dayW, 0, n - 1);
     // A trackpad keeps sending its own glide after the fingers lift, so settle only once it's quiet
-    wheelTimer = setTimeout(() => settle(0, true), 140);
+    wheelTimer = setTimeout(() => { wg = null; settle(0, true); }, 140);
   }, { passive: false });
   const onKey = e => {
     if (e.key === 'Escape') close();
