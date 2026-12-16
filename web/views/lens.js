@@ -614,14 +614,16 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
 
   // ----- Moving between stops -----
   function frameOf(st) {
-    if (st.frame === 'free') return { center: st.i, dayW: v.dayW };
+    // A day of its own is shown at the usual width, however far out the last pattern was
+    if (st.frame === 'free') return { center: st.i, dayW: dayWidth() };
     if (st.frame === 'span') {
       const [a, b] = st.span;
       return { center: (a + b) / 2, dayW: clamp((W * (st.kind === 'calm' ? 0.62 : 0.86)) / Math.max(1, b - a), 2, 64) };
     }
     if (st.frame === 'link') return { center: st.i, dayW: clamp(W / 12, 18, 56) };
-    return { center: st.i, dayW: clamp(W / 8.5, 30, 70) };
+    return { center: st.i, dayW: dayWidth() };
   }
+  function dayWidth() { return clamp(W / 8.5, 30, 70); }
   // Which lines are bright: the one the stop is about (or the one picked in the key), dimmed otherwise
   function leadTo(ms) {
     const focusId = stop().lineId;
@@ -736,6 +738,8 @@ export function openLens({ from = null, home = null, focus = null, lens: startLe
       action: p == null ? { href: `#/checkin?date=${day.date}`, label: 'Check in' } : null,
     };
     leadTo(500);
+    // Coming off a wide pattern, the days close back in around this one as it settles
+    if (!overview && Math.abs(v.dayW - dayWidth()) > 0.5) tween('dayW', dayWidth(), 700, easeInOut);
     tag.textContent = '';
     tagSize = null;
     setHead(free, 0);
