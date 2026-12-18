@@ -444,12 +444,12 @@ export function CheckinView(ctx) {
     if (fromDetail) { toast('Check-in updated'); leave(); return; }
     const cheer = milestone(), found = worthSaying(before);
     root.replaceChildren(doneScreen(cheer, found));
-    // Two or three weeks in, once the diary has been some use, and only on a good day: a streak to
-    // celebrate, something that helps, or pain no higher than the week's
+    // A week in, once it's had some use, and only on a good day: a streak to celebrate, something that
+    // helps, or pain no higher than the week's
     const all = R.checkins.all();
     const weekAvg = all.filter(e => e.date < date && e.date >= addDays(date, -7) && e.painScore != null).map(e => e.painScore);
     const good = cheer || (found && !found.bad) || (draft.pain != null && weekAvg.length >= 3 && draft.pain <= weekAvg.reduce((a, b) => a + b, 0) / weekAvg.length);
-    if (date === today && all.length >= 12 && all[0].date <= addDays(today, -17) && good) setTimeout(askForReview, 1800);
+    if (date === today && all.length >= 7 && all[0].date <= addDays(today, -6) && good) setTimeout(askForReview, 1800);
   }
 
   /**

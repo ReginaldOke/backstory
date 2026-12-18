@@ -405,9 +405,13 @@ export function checkinNudge(date) {
   return { title: CHECKIN_TITLE, body: n >= STREAK_WORTH ? `Keep your ${n}-day streak going.` : 'Takes about a minute.' };
 }
 
-/** iPhone's rating card, once ever, from a good moment. iOS itself decides whether it appears. */
+/**
+ * iPhone's rating card, from a good moment, at most every four months (iOS itself shows it at most three
+ * times a year, and may not show it at all, so a later good day gets another chance).
+ */
 export function askForReview() {
-  if (!isNative || R.settings().reviewAsked) return;
+  const last = R.settings().reviewAsked;
+  if (!isNative || (last && last > addDays(localDate(), -120))) return;
   R.setSettings({ reviewAsked: localDate() }, { quiet: true });
   App?.askForReview().catch(() => {});
 }
