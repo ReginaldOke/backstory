@@ -20,13 +20,15 @@ export function openFeedbackSheet() {
       },
     });
     const strip = h('div', { class: 'feedback-photos' });
+    const add = h('button', { type: 'button', class: 'btn wide feedback-add', onclick: () => input.click() }, h('span', { 'aria-hidden': 'true' }, '+'), 'Photo');
     function paint() {
+      strip.hidden = !photos.length;
+      add.hidden = photos.length > 0;
       strip.replaceChildren(
         ...photos.map((p, i) => h('div', { class: 'feedback-photo' },
           h('img', { src: p.url, alt: `Photo ${i + 1}` }),
           h('button', { type: 'button', class: 'feedback-remove', 'aria-label': 'Remove photo', onclick: () => { URL.revokeObjectURL(p.url); photos.splice(i, 1); paint(); } }, '×'))),
-        photos.length < MAX_PHOTOS ? h('button', { type: 'button', class: 'feedback-add', onclick: () => input.click() },
-          h('span', { 'aria-hidden': 'true' }, '+'), photos.length ? 'Add' : 'Screenshot or photo') : null);
+        photos.length < MAX_PHOTOS ? h('button', { type: 'button', class: 'feedback-tile', onclick: () => input.click() }, h('span', { 'aria-hidden': 'true' }, '+'), 'Add') : null);
       ready();
     }
     async function submit() {
@@ -57,7 +59,7 @@ export function openFeedbackSheet() {
     return h('div', { class: 'stack feedback-sheet' },
       h('h2', {}, 'Send feedback'),
       h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'What’s wrong, or what could be better?'), text),
-      strip, input, send);
+      strip, add, input, send);
   });
 }
 
