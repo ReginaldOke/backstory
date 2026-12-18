@@ -415,3 +415,13 @@ export function askForReview() {
   R.setSettings({ reviewAsked: localDate() }, { quiet: true });
   App?.askForReview().catch(() => {});
 }
+
+export const FEEDBACK_EMAIL = 'backstoryapp.support@gmail.com';
+/**
+ * Feedback through iPhone's Mail sheet, with photos attached (base64 JPEG). Resolves 'sent', 'saved',
+ * 'cancelled' or 'failed'; 'unavailable' off the phone or with no Mail account, for a plain mail link instead.
+ */
+export async function sendFeedbackMail({ subject, body, images = [] }) {
+  if (!isNative || !App?.sendFeedback) return 'unavailable';
+  try { return (await App.sendFeedback({ to: FEEDBACK_EMAIL, subject, body, images })).result ?? 'failed'; } catch { return 'unavailable'; }
+}

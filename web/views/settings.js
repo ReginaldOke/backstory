@@ -13,6 +13,7 @@ import { openReminderSheet, hoursSummary } from './reminder-sheet.js';
 import { HEALTH_IMPORT } from '../lib/health.js';
 import { themeSetting, setTheme } from '../lib/theme.js';
 import { everyShort } from '../lib/labels.js';
+import { openFeedbackSheet } from './feedback.js';
 
 const row = (href, title, detail) => h('a', { class: 'list-row', href },
   h('span', { class: 'grow' }, title, detail ? h('span', { class: 'hint block' }, detail) : null),
@@ -43,6 +44,8 @@ export function SettingsView() {
 
     h('section', { class: 'card glass' },
       row('#/help', 'Help & safety'),
+      h('button', { type: 'button', class: 'list-row', onclick: openFeedbackSheet },
+        h('span', { class: 'grow' }, 'Send feedback'), h('span', { class: 'chev', 'aria-hidden': 'true' }, '›')),
       externalRow('https://reginaldoke.github.io/backstory/privacy', 'Privacy policy'),
       externalRow('https://reginaldoke.github.io/backstory/support', 'Support')));
 }

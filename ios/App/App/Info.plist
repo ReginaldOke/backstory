@@ -30,6 +30,8 @@
 	<false/>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Back Story uses the camera only when you take a photo to send with your feedback.</string>
 	<key>NSHealthShareUsageDescription</key>
 	<string>Back Story reads your steps, sleep, workouts and activity so it can show how they line up with your back pain. Your health data stays on your phone.</string>
 	<key>NSHealthUpdateUsageDescription</key>

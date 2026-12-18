@@ -3227,3 +3227,15 @@ a.lib-art { text-decoration: none; color: inherit; -webkit-tap-highlight-color: 
 /* On Routines the colour is how you tell your routines apart, so each card's main colour leads */
 .routine-list .lib-art { background: radial-gradient(120% 90% at 30% 25%, rgba(var(--w1), .42), transparent 75%), radial-gradient(80% 60% at 80% 95%, rgba(var(--w2), .2), transparent 70%); }
 [data-theme="light"] .routine-list .lib-art { background: radial-gradient(120% 90% at 30% 25%, rgba(var(--w1), .5), transparent 75%), radial-gradient(80% 60% at 80% 95%, rgba(var(--w2), .25), transparent 70%); }
+
+/* Feedback: the sheet's photo strip, and the quiet link at the end of Home */
+.feedback-text { min-height: 128px; font-size: 16px; }
+.feedback-photos { display: flex; flex-wrap: wrap; gap: 10px; }
+.feedback-add { display: inline-flex; align-items: center; gap: 8px; height: 72px; padding: 0 18px; border-radius: 16px; border: 1px dashed color-mix(in srgb, currentColor 30%, transparent); background: none; color: var(--ink-2); font-size: 14px; }
+.feedback-add span { font-size: 20px; line-height: 1; margin-top: -2px; }
+.feedback-add:active { scale: .97; }
+.feedback-photo { position: relative; width: 72px; height: 72px; border-radius: 16px; overflow: hidden; }
+.feedback-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.feedback-remove { position: absolute; top: 5px; right: 5px; width: 22px; height: 22px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 15px; line-height: 1; }
+.home-feedback { display: block; margin: 30px auto 6px; padding: 10px 16px; border: 0; background: none; color: var(--ink-3); font-size: 13px; letter-spacing: .01em; }
+.home-feedback:active { opacity: .6; }

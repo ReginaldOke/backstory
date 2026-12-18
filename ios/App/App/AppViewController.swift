@@ -6,6 +6,7 @@ import BackgroundTasks
 import Speech
 import AVFoundation
 import StoreKit
+import MessageUI
 
 /// The app's web view, with the plugins below registered on it.
 class AppViewController: CAPBridgeViewController {
@@ -221,7 +222,35 @@ public class AppLaunchPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "keepAwake", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openVideo", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "askForReview", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "sendFeedback", returnType: CAPPluginReturnPromise),
     ]
+    private var feedbackCall: CAPPluginCall?
+
+    /// Feedback by email: iPhone's own Mail sheet, filled in with the words and photos from the feedback
+    /// sheet, plus the app version and phone model at the bottom. Resolves with what happened; with no
+    /// Mail account set up it says so, and the web side falls back to a plain mail link.
+    @objc func sendFeedback(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard MFMailComposeViewController.canSendMail(), let vc = self.bridge?.viewController else {
+                call.resolve(["result": "unavailable"]); return
+            }
+            let info = Bundle.main.infoDictionary
+            let version = info?["CFBundleShortVersionString"] as? String ?? "?"
+            let build = info?["CFBundleVersion"] as? String ?? "?"
+            var sys = utsname(); uname(&sys)
+            let model = withUnsafeBytes(of: &sys.machine) { String(decoding: $0.prefix(while: { $0 != 0 }), as: UTF8.self) }
+            let mail = MFMailComposeViewController()
+            mail.mailComposeDelegate = self
+            mail.setToRecipients([call.getString("to") ?? ""])
+            mail.setSubject(call.getString("subject") ?? "Feedback")
+            mail.setMessageBody("\(call.getString("body") ?? "")\n\n—\nBack Story \(version) (\(build)) · iOS \(UIDevice.current.systemVersion) · \(model)", isHTML: false)
+            for (i, img) in (call.getArray("images", String.self) ?? []).enumerated() {
+                if let data = Data(base64Encoded: img) { mail.addAttachmentData(data, mimeType: "image/jpeg", fileName: "photo-\(i + 1).jpg") }
+            }
+            self.feedbackCall = call
+            vc.present(mail, animated: true)
+        }
+    }
 
     /// iPhone's own "Enjoying Back Story?" rating card. iOS decides whether it actually shows (at most a
     /// few times a year), so this never knows; it just resolves.
@@ -534,5 +563,20 @@ public class SpeechPlugin: CAPPlugin, CAPBridgedPlugin {
         task = nil
         request = nil
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+    }
+}
+
+extension AppLaunchPlugin: MFMailComposeViewControllerDelegate {
+    public func mailComposeController(_ controller: MFMailComposeViewController, didFinishWith result: MFMailComposeResult, error: Error?) {
+        controller.dismiss(animated: true)
+        let word: String
+        switch result {
+        case .sent: word = "sent"
+        case .saved: word = "saved"
+        case .cancelled: word = "cancelled"
+        default: word = "failed"
+        }
+        feedbackCall?.resolve(["result": word])
+        feedbackCall = nil
     }
 }

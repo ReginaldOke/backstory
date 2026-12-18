@@ -25,6 +25,7 @@ import { openPainMap } from './pain-map.js';
 import { calmBanner } from '../lib/milestones.js';
 import { Cheer, CHEER_TEXT, cheerPreview } from './cheer.js';
 import { openLens, liveNow } from './lens.js';
+import { openFeedbackSheet } from './feedback.js';
 
 // View state that should survive the periodic re-render
 const ui = { range: 7, hidden: null, view: 'chart', month: localDate().slice(0, 7), day: null, drawn: null };
@@ -71,7 +72,9 @@ export function HomeView(ctx) {
   const notices = NoticeSlot(ctx);
   // One container for the sections, so the drag listeners survive re-renders
   const sections = h('div', { class: 'home-sections' });
-  const root = h('div', { class: 'view home' }, head, notices.el, sections);
+  // Last thing on the page, quiet: found by anyone who scrolls to the end looking for a way to say something
+  const feedback = h('button', { type: 'button', class: 'home-feedback', onclick: openFeedbackSheet }, 'Send feedback');
+  const root = h('div', { class: 'view home' }, head, notices.el, sections, feedback);
   moveTilesUp();
   // #/?open=where opens straight onto where it hurt
   if (ctx.params.get('open') === 'where' && R.snapshot().painMarkers.length) setTimeout(openPainMap, 600);
