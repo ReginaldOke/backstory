@@ -74,7 +74,6 @@ function dataSection() {
 
   return h('section', { class: 'card glass stack' },
     h('h2', { class: 'row-title' }, 'Your data'),
-    h('p', { class: 'hint' }, 'Saves your data as one file. It includes instructions for AI, so you can attach it to any AI chat as is.'),
     h('div', { class: 'row' }, from, h('span', { class: 'hint' }, 'to'), to),
     health?.row,
     h('div', { class: 'row data-actions' },
