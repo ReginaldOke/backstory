@@ -6,12 +6,11 @@ const MAX_PHOTOS = 3, SUBJECT = 'Back Story feedback';
 
 export function openFeedbackSheet() {
   sheet(close => {
-    const photos = []; // { url, data } — a preview and the JPEG to attach
+    const photos = []; // { url, data, blob } — a preview and the JPEG to attach
     const text = h('textarea', { class: 'notes glass feedback-text', rows: 5, maxlength: 4000, 'aria-label': 'Your feedback' });
     const send = h('button', { type: 'button', class: 'btn primary wide', disabled: true, onclick: submit }, 'Send');
     const ready = () => { send.disabled = !text.value.trim() && !photos.length; };
     text.addEventListener('input', ready);
-    // Photos go along only through iPhone's Mail sheet; a plain mail link can't carry them
     const input = h('input', {
       type: 'file', accept: 'image/*', multiple: true, hidden: true,
       onchange: async e => {
@@ -37,16 +36,28 @@ export function openFeedbackSheet() {
       if (result === 'sent') { close(); vibrate(10); toast('Thanks, it’s on its way'); return; }
       if (result === 'saved') { close(); toast('Saved in your Mail drafts'); return; }
       if (result === 'cancelled') { ready(); return; }
-      // No Mail account (or not on the phone): whichever mail app is set up, without the photos
+      // On the website a mail link can't carry photos, so they go through the share sheet (pick Mail),
+      // with the address in the text and copied, since a share can't fill in who it's to
+      if (photos.length && !isNative) {
+        const files = photos.map((p, i) => new File([p.blob], `photo-${i + 1}.jpg`, { type: 'image/jpeg' }));
+        if (navigator.canShare?.({ files })) {
+          navigator.clipboard?.writeText(FEEDBACK_EMAIL).catch(() => {});
+          try {
+            await navigator.share({ files, title: SUBJECT, text: `To: ${FEEDBACK_EMAIL}\n\n${body}` });
+            close(); toast('Thanks'); return;
+          } catch (e) { if (e.name === 'AbortError') { ready(); return; } }
+        }
+      }
+      // No Mail account, or a browser that can't share photos: a plain mail link
       location.href = `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent(SUBJECT)}&body=${encodeURIComponent(body + (isNative ? '' : '\n\n—\nBack Story on the web'))}`;
       if (photos.length) toast('Add your photo to the email');
       close();
     }
-    if (isNative) paint();
+    paint();
     return h('div', { class: 'stack feedback-sheet' },
       h('h2', {}, 'Send feedback'),
       h('label', { class: 'field' }, h('span', { class: 'field-label' }, 'What’s wrong, or what could be better?'), text),
-      isNative ? strip : null, input, send);
+      strip, input, send);
   });
 }
 
@@ -60,5 +71,5 @@ async function shrink(file) {
   const blob = await new Promise(res => c.toBlob(res, 'image/jpeg', 0.82));
   if (!blob) return null;
   const data = await new Promise(res => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.readAsDataURL(blob); });
-  return { url: URL.createObjectURL(blob), data };
+  return { url: URL.createObjectURL(blob), data, blob };
 }
