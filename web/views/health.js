@@ -120,7 +120,14 @@ function status() {
         : stat('Sleep', '–', '', 'None recorded yet'),
       walk ? stat(`Steps · ${dayLabel(walk.date).toLowerCase()}`, walk.steps.toLocaleString(), '', [vsText(walk.date, 'steps'), stepsAvg != null ? `Week average ${Math.round(stepsAvg).toLocaleString()}` : null].filter(Boolean).join(' · '))
         : stat('Steps', '–', '', 'None recorded yet')),
-    h('p', { class: 'hint' }, `${days.length} days brought in. They show on Home's chart and in each check-in.`));
+    h('p', { class: 'hint' }, [`${days.length} days`, sleepFrom()].filter(Boolean).join(' · ')));
+}
+
+/** Which apps and devices sent sleep in the last sync: "Sleep from Apple Watch and Oura". */
+function sleepFrom() {
+  const src = R.settings().healthReport?.sleepSources ?? [];
+  if (!src.length) return null;
+  return `Sleep from ${src.length > 1 ? `${src.slice(0, -1).join(', ')} and ${src.at(-1)}` : src[0]}`;
 }
 
 function importCard(rerender) {

@@ -99,3 +99,67 @@ export const HEALTH_LINES = [
 /** How many days have a value for each of an extra's fields, by the Apple Health screen's switch key. */
 export const EXTRA_FIELDS = { workouts: ['workouts'], stand: ['standHours'], exercise: ['exerciseMinutes'], distance: ['walkingKm'], heart: ['restingHeartRate', 'hrvMs'] };
 export const daysWith = (days, fields) => days.filter(d => fields.some(f => (Array.isArray(d[f]) ? d[f].length : d[f] != null))).length;
+
+/** Minutes covered by a set of [start, end] ms spans, overlaps counted once. */
+export function covered(spans) {
+  let total = 0, end = -Infinity;
+  for (const [a, b] of [...spans].sort((x, y) => x[0] - y[0])) {
+    if (b <= end) continue;
+    total += b - Math.max(a, end);
+    end = b;
+  }
+  return total / 60_000;
+}
+
+const SESSION_GAP = 2 * 3600_000;
+
+/**
+ * Nightly sleep from HealthKit sleep samples: { date → { hours, inBed, source } }.
+ *
+ * Each app or device's samples are grouped into sleeps (pieces less than two hours apart), and a whole
+ * sleep counts toward the morning you woke up, so Apple Watch's stages from before midnight don't land
+ * on the day before. A daytime nap (under three hours, ending between 11am and 9pm) is left out.
+ *
+ * When more than one thing recorded the night (Apple Watch and an Oura ring, say), the one that saw the
+ * most sleep is used, rather than adding them up. Time asleep wins over time in bed, which is all an
+ * iPhone on its own records; time in bed is used only when nothing recorded an hour asleep.
+ */
+export function nightsFromSleep(samples) {
+  const bySource = new Map();
+  for (const x of samples) {
+    if (x.sleepState === 'awake') continue;
+    const a = +new Date(x.startDate), b = +new Date(x.endDate);
+    if (!(b > a)) continue;
+    const src = x.sourceName ?? '';
+    if (!bySource.has(src)) bySource.set(src, []);
+    bySource.get(src).push({ a, b, inBed: x.sleepState === 'inBed' });
+  }
+  const totals = new Map(); // date → source → { asleep, inBed } minutes
+  for (const [src, list] of bySource) {
+    list.sort((x, y) => x.a - y.a);
+    const sessions = [];
+    for (const s of list) {
+      const cur = sessions.at(-1);
+      if (cur && s.a <= cur.end + SESSION_GAP) { cur.parts.push(s); cur.end = Math.max(cur.end, s.b); } else sessions.push({ start: s.a, end: s.b, parts: [s] });
+    }
+    for (const { start, end, parts } of sessions) {
+      const hour = new Date(end).getHours();
+      if (end - start < 3 * 3600_000 && hour >= 11 && hour < 21) continue;
+      const date = localDate(new Date(end));
+      const asleep = covered(parts.filter(p => !p.inBed).map(p => [p.a, p.b]));
+      const inBed = covered(parts.filter(p => p.inBed).map(p => [p.a, p.b]));
+      if (!totals.has(date)) totals.set(date, new Map());
+      const t = totals.get(date).get(src) ?? { asleep: 0, inBed: 0 };
+      totals.get(date).set(src, { asleep: t.asleep + asleep, inBed: t.inBed + inBed });
+    }
+  }
+  const nights = new Map();
+  for (const [date, srcs] of totals) {
+    const list = [...srcs];
+    const [aSrc, a] = list.reduce((best, x) => (x[1].asleep > best[1].asleep ? x : best));
+    const [bSrc, b] = list.reduce((best, x) => (x[1].inBed > best[1].inBed ? x : best));
+    if (a.asleep >= 60) nights.set(date, { hours: round(a.asleep / 60, 1), inBed: false, source: aSrc });
+    else if (b.inBed >= 60) nights.set(date, { hours: round(b.inBed / 60, 1), inBed: true, source: bSrc });
+  }
+  return nights;
+}

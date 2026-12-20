@@ -7,7 +7,7 @@ import { parseReminder, reminderOn, sitNudge } from './labels.js';
 import { sitting } from './sitting.js';
 import { careNotice } from './care.js';
 import { newPatterns } from './pattern-list.js';
-import { sumByDay, averageByDay, standHoursByDay, workoutsByDay } from './health-days.js';
+import { sumByDay, averageByDay, standHoursByDay, workoutsByDay, nightsFromSleep, EXTRA_FIELDS, daysWith } from './health-days.js';
 
 const Cap = globalThis.Capacitor;
 export const isNative = !!Cap?.isNativePlatform?.();
@@ -220,19 +220,8 @@ export async function testNotification() {
   return true;
 }
 
-/** Minutes covered by a set of [start, end] ms intervals, overlaps counted once. */
-function covered(spans) {
-  let total = 0, end = -Infinity;
-  for (const [a, b] of [...spans].sort((x, y) => x[0] - y[0])) {
-    if (b <= end) continue;
-    total += b - Math.max(a, end);
-    end = b;
-  }
-  return total / 60_000;
-}
-
-// Steps and sleep are asked for when connecting. Everything else is switched on one at a time from the
-// Apple Health screen, and only what's switched on is asked for and read.
+// Connecting asks for everything in one sheet, and then keeps on the extras that turn out to have data
+// (an Apple Watch fills most of them). Each can be switched off, or on again, from the Apple Health screen.
 const HEALTH_CORE = ['steps', 'sleep'];
 export const HEALTH_EXTRAS = [
   { key: 'workouts', label: 'Workouts', read: ['workouts'] },
@@ -244,14 +233,22 @@ export const HEALTH_EXTRAS = [
 const extraOn = key => (R.settings().healthTypes ?? []).includes(key);
 export { extraOn as healthExtraOn };
 
-/** Asks for read access to steps and sleep (iOS shows its own sheet the first time). */
+/**
+ * Asks for read access to steps, sleep and the extras in one iOS sheet (shown the first time), reads
+ * them all, and keeps the extras that brought anything in. Returns how many days changed, or false.
+ */
 export async function connectHealth() {
   if (!isNative) return false;
   const { available } = await Health.isAvailable();
   if (!available) return false;
-  await Health.requestAuthorization({ read: HEALTH_CORE });
+  const first = !R.settings().healthSync;
+  await Health.requestAuthorization({ read: [...HEALTH_CORE, ...HEALTH_EXTRAS.flatMap(t => t.read)] });
   R.setSettings({ healthSync: true });
-  return syncHealth();
+  if (!first) return syncHealth();
+  const n = await syncHealth(60, { probe: true });
+  const days = R.health.all();
+  R.setSettings({ healthTypes: HEALTH_EXTRAS.map(t => t.key).filter(k => daysWith(days, EXTRA_FIELDS[k])) });
+  return n;
 }
 
 /**
@@ -273,7 +270,7 @@ export async function setHealthExtra(key, on) {
 }
 
 /** Pulls the last 60 days of daily steps and nightly sleep into the diary. Returns how many days changed. */
-export async function syncHealth(days = 60) {
+export async function syncHealth(days = 60, { probe = false } = {}) {
   if (!isNative) return 0;
   const end = new Date(), start = new Date(end.getTime() - days * 86_400_000);
   const range = { startDate: start.toISOString(), endDate: end.toISOString() };
@@ -293,19 +290,10 @@ export async function syncHealth(days = 60) {
   const { samples: sleep = [] } = await Health.readSamples({ dataType: 'sleep', ...range, limit: 5000 }).catch(failed('Sleep'));
   report.sleepSamples = sleep.length;
   report.sleepStates = [...new Set(sleep.map(x => x.sleepState ?? 'unknown'))];
-  const nights = new Map(); // woke date -> { asleep: [[start, end]], inBed: [[start, end]] }
-  for (const x of sleep) {
-    if (x.sleepState === 'awake') continue;
-    const night = nights.get(localDate(new Date(x.endDate))) ?? { asleep: [], inBed: [] };
-    nights.set(localDate(new Date(x.endDate)), night);
-    night[x.sleepState === 'inBed' ? 'inBed' : 'asleep'].push([+new Date(x.startDate), +new Date(x.endDate)]);
-  }
-  for (const [date, { asleep, inBed }] of nights) {
-    const slept = covered(asleep) >= 60, min = slept ? covered(asleep) : covered(inBed);
-    if (min >= 60) Object.assign(row(date), { sleepHours: Math.round(min / 6) / 10, inBed: slept ? 0 : 1 });
-  }
+  report.sleepSources = [...new Set(sleep.map(x => x.sourceName).filter(Boolean))];
+  for (const [date, n] of nightsFromSleep(sleep)) Object.assign(row(date), { sleepHours: n.hours, inBed: n.inBed ? 1 : 0 });
 
-  await syncMoreHealth(range, row, report, failed);
+  await syncMoreHealth(range, row, report, failed, probe ? () => true : extraOn);
 
   const n = R.health.merge([...rows.values()], 'healthkit');
   report.sleepNights = [...rows.values()].filter(r => r.sleepHours != null).length;
@@ -322,26 +310,26 @@ export async function syncHealth(days = 60) {
  * variability, each only once it's switched on. Without a Watch most stay empty, except workouts that another
  * app (Strava, a surf app) saved to Health.
  */
-async function syncMoreHealth(range, row, report, failed) {
-  if (extraOn('workouts')) {
+async function syncMoreHealth(range, row, report, failed, on) {
+  if (on('workouts')) {
     const { workouts = [] } = await Health.queryWorkouts({ ...range, limit: 1000 }).catch(failed('Workouts'));
     report.workouts = workouts.length;
     for (const [date, list] of workoutsByDay(workouts)) row(date).workouts = list;
   }
-  if (extraOn('stand')) {
+  if (on('stand')) {
     const { samples = [] } = await Health.readSamples({ dataType: 'appleStandHour', ...range, limit: 5000 }).catch(failed('Stand hours'));
     for (const [date, n] of standHoursByDay(samples)) row(date).standHours = n;
   }
-  if (extraOn('exercise')) {
+  if (on('exercise')) {
     const { samples = [] } = await Health.readSamples({ dataType: 'exerciseTime', ...range, limit: 20000 }).catch(failed('Exercise minutes'));
     for (const [date, min] of sumByDay(samples)) if (min > 0) row(date).exerciseMinutes = Math.round(min);
   }
-  if (extraOn('distance')) {
+  if (on('distance')) {
     const { samples = [] } = await Health.queryAggregated({ dataType: 'distance', ...range, bucket: 'day', aggregation: 'sum' }).catch(failed('Walking distance'));
     for (const x of samples) if (x.value > 0) row(localDate(new Date(x.startDate))).walkingKm = Math.round(x.value / 100) / 10;
   }
   // Resting heart rate and heart rate variability, which can drop when pain or stress is up
-  if (extraOn('heart')) {
+  if (on('heart')) {
     const { samples: rhr = [] } = await Health.queryAggregated({ dataType: 'restingHeartRate', ...range, bucket: 'day', aggregation: 'average' }).catch(failed('Resting heart rate'));
     for (const x of rhr) if (x.value > 0) row(localDate(new Date(x.startDate))).restingHeartRate = Math.round(x.value);
     const { samples: hrv = [] } = await Health.readSamples({ dataType: 'heartRateVariability', ...range, limit: 5000 }).catch(failed('Heart rate variability'));

@@ -10,7 +10,7 @@ import { Body3D, RegionList, webglAvailable } from './body3d.js';
 import { quickAddFactor } from './factor.js';
 import { listFor } from './setup.js';
 import { voiceSupported, startDictation } from '../lib/voice.js';
-import { askPermissions, askForReview, isNative, notificationPermission } from '../lib/native.js';
+import { askPermissions, askForReview, isNative, notificationPermission, connectHealth } from '../lib/native.js';
 import { BUILT_IN, checkinSteps, autoAdvances, isSliderStep } from '../lib/checkin-steps.js';
 import { streakMilestone } from '../lib/milestones.js';
 import { Cheer, CHEER_TEXT, cheerPreview } from './cheer.js';
@@ -238,14 +238,30 @@ export function CheckinView(ctx) {
         h('span', { class: 'grow' }, fmt(v), vs ? h('span', { class: 'hint block' }, vs) : null),
         h('span', { class: 'hint' }, 'Apple Health'));
     }
-    // No data yet: a prompt to connect Apple Health, until it's dismissed with ✕
+    // Connected, but nothing for this day: say so, with the Apple Health screen a tap away (it says why)
+    if (R.settings().healthSync) {
+      if (kind !== 'sleep' || date !== localDate() || R.health.day(date)?.sleepHours != null) return null;
+      return h('a', { class: 'steps-strip link strip-link', href: '#/health' },
+        h('span', { class: 'well', 'aria-hidden': 'true' }, icon),
+        h('span', { class: 'grow hint' }, 'No sleep from last night yet'),
+        h('span', { class: 'hint' }, 'Apple Health ›'));
+    }
+    // Not connected yet: one tap asks iOS, reads Apple Health and fills this in, until dismissed with ✕
     const dismissed = R.settings().healthNudgeDismissed ?? [];
-    if (R.settings().healthSync || R.health.has(key) || dismissed.includes(kind)) return null;
+    if (R.health.has(key) || dismissed.includes(kind)) return null;
     const strip = h('div', { class: 'steps-strip link' },
-      h('a', { class: 'strip-link', href: '#/health' },
+      h('button', {
+        type: 'button', class: 'strip-link', onclick: async e => {
+          e.currentTarget.disabled = true;
+          let n = false;
+          try { n = await connectHealth(); } catch { /* shown below */ }
+          if (n === false && !R.settings().healthSync) { toast('Couldn’t reach Apple Health'); e.currentTarget.disabled = false; return; }
+          strip.replaceWith(healthStrip(kind) ?? '');
+        },
+      },
         h('span', { class: 'well', 'aria-hidden': 'true' }, icon),
         h('span', { class: 'grow' }, ask),
-        h('span', { class: 'hint' }, 'Apple Health ›')),
+        h('span', { class: 'hint' }, 'Apple Health')),
       h('button', {
         type: 'button', class: 'strip-x', 'aria-label': 'Dismiss', onclick: () => {
           R.setSettings({ healthNudgeDismissed: [...dismissed, kind] });

@@ -24,7 +24,7 @@ test('sleep: asleep stages count towards the morning you woke up, in bed and nap
   c.line(rec(SLEEP, 'Watch', '2026-10-28 14:00:00 +0100', '2026-10-28 14:30:00 +0100', 'HKCategoryValueSleepAnalysisAsleepCore'));
   const [day] = c.days();
   assert.equal(day.date, '2026-10-28');
-  assert.equal(day.sleepHours, 7.5);
+  assert.equal(day.sleepHours, 7);
 });
 
 test('health dates keep their offset', () => {

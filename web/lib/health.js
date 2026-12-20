@@ -6,6 +6,7 @@
 // Parsing is pure and tested in test/health.test.js.
 
 import { isNative } from './native.js';
+import { nightsFromSleep } from './health-days.js';
 
 // On in the iOS app, which reads HealthKit directly. Off in the browser: the export and Shortcut routes
 // were too fiddly. Turning this on brings back the strips, the screen and the lines.
@@ -21,7 +22,7 @@ const attr = (line, name) => line.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1]
  */
 export function createCollector() {
   const steps = new Map(); // date → source → total
-  const sleep = new Map(); // wake-up date → source → minutes asleep
+  const sleep = []; // samples, made into nights the same way as the app's own Health sync
   const add = (m, date, source, v) => {
     if (!m.has(date)) m.set(date, new Map());
     const bySource = m.get(date);
@@ -34,20 +35,20 @@ export function createCollector() {
       if (type === STEP_TYPE) {
         const v = Number(attr(line, 'value'));
         if (Number.isFinite(v)) add(steps, attr(line, 'startDate').slice(0, 10), attr(line, 'sourceName') ?? '', v);
-      } else if (type === SLEEP_TYPE && /Asleep/.test(attr(line, 'value') ?? '')) {
+      } else if (type === SLEEP_TYPE && /Asleep|InBed/.test(attr(line, 'value') ?? '')) {
         const start = parseHealthDate(attr(line, 'startDate')), end = parseHealthDate(attr(line, 'endDate'));
-        if (start && end > start) add(sleep, attr(line, 'endDate').slice(0, 10), attr(line, 'sourceName') ?? '', (end - start) / 60_000);
+        if (start && end > start) sleep.push({ startDate: start, endDate: end, sleepState: /InBed/.test(attr(line, 'value')) ? 'inBed' : 'asleep', sourceName: attr(line, 'sourceName') ?? '' });
       }
     },
     /** [{ date, steps?, sleepHours? }] oldest first. */
     days() {
       const best = m => new Map([...m].map(([d, s]) => [d, Math.max(...s.values())]));
-      const st = best(steps), sl = best(sleep);
+      const st = best(steps), sl = nightsFromSleep(sleep);
       return [...new Set([...st.keys(), ...sl.keys()])].sort().map(date => ({
         date,
         steps: st.has(date) ? Math.round(st.get(date)) : undefined,
-        // Under an hour is a nap or a watch blip, not a night
-        sleepHours: sl.get(date) >= 60 ? Math.round(sl.get(date) / 6) / 10 : undefined,
+        sleepHours: sl.get(date)?.hours,
+        ...(sl.get(date)?.inBed ? { inBed: 1 } : {}),
       }));
     },
   };

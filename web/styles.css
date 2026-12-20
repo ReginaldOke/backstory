@@ -1914,6 +1914,8 @@ body.plain-black .ambient::after, body.plain-black::after { display: none; }
 /* Apple Health prompt in the check-in: the row links to Apple Health; ✕ at the end dismisses it */
 .steps-strip.link { padding-right: 4px; }
 .strip-link { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
+button.strip-link { background: none; border: 0; padding: 0; margin: 0; text-align: left; font: inherit; cursor: pointer; }
+button.strip-link:disabled { opacity: .6; }
 .strip-x { flex: none; width: 36px; height: 36px; border: 0; background: none; border-radius: 50%; color: var(--ink-3); font-size: 13px; cursor: pointer; }
 .strip-x:active { background: var(--well); }
 [data-theme="light"] .steps-strip.link { border-color: rgba(0, 0, 0, 0.14); }

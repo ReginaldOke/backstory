@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sumByDay, averageByDay, standHoursByDay, workoutsByDay, workoutName, workoutTicks, daysWith, EXTRA_FIELDS, HEALTH_LINES } from '../web/lib/health-days.js';
+import { sumByDay, averageByDay, standHoursByDay, workoutsByDay, workoutName, workoutTicks, daysWith, EXTRA_FIELDS, HEALTH_LINES, nightsFromSleep } from '../web/lib/health-days.js';
 
 const at = (d, h, m = 0) => new Date(2026, 10, d, h, m).toISOString();
 
@@ -40,4 +40,74 @@ test('each Health switch counts the days its data came in, and chart lines read 
   assert.equal(daysWith(days, EXTRA_FIELDS.stand), 0);
   const workouts = HEALTH_LINES.find(l => l.key === 'workouts');
   assert.equal(workouts.fmt(workouts.value(days[2]), days[2]), 'Surfing · 60 min');
+});
+
+// Sleep samples as HealthKit hands them back: one per stage, from each app or device
+const sl = (state, src, [d1, h1, m1 = 0], [d2, h2, m2 = 0]) => ({ sleepState: state, sourceName: src, startDate: at(d1, h1, m1), endDate: at(d2, h2, m2) });
+
+/** Apple Watch's stage-by-stage night, 23:10 to 06:40, with two short awake spells. */
+const watchNight = d => [
+  sl('inBed', 'Apple Watch', [d - 1, 22, 50], [d, 6, 50]),
+  sl('light', 'Apple Watch', [d - 1, 23, 10], [d - 1, 23, 55]),
+  sl('deep', 'Apple Watch', [d - 1, 23, 55], [d, 0, 40]),
+  sl('light', 'Apple Watch', [d, 0, 40], [d, 2, 0]),
+  sl('awake', 'Apple Watch', [d, 2, 0], [d, 2, 10]),
+  sl('rem', 'Apple Watch', [d, 2, 10], [d, 3, 30]),
+  sl('light', 'Apple Watch', [d, 3, 30], [d, 5, 0]),
+  sl('awake', 'Apple Watch', [d, 5, 0], [d, 5, 10]),
+  sl('rem', 'Apple Watch', [d, 5, 10], [d, 6, 40]),
+];
+
+test('an Apple Watch night counts toward the morning you woke, stages before midnight included', () => {
+  const n = nightsFromSleep(watchNight(12));
+  assert.deepEqual([...n.keys()], ['2026-11-12']);
+  // 23:10–06:40 is 7.5 h, less two 10-minute awake spells
+  assert.deepEqual(n.get('2026-11-12'), { hours: 7.2, inBed: false, source: 'Apple Watch' });
+});
+
+test('Apple Watch and an Oura ring on the same night: the one that saw more sleep, not both added', () => {
+  const oura = [
+    sl('inBed', 'Oura', [11, 22, 45], [12, 7, 0]),
+    sl('light', 'Oura', [11, 23, 0], [12, 1, 30]),
+    sl('deep', 'Oura', [12, 1, 30], [12, 2, 30]),
+    sl('rem', 'Oura', [12, 2, 30], [12, 4, 0]),
+    sl('awake', 'Oura', [12, 4, 0], [12, 4, 30]),
+    sl('light', 'Oura', [12, 4, 30], [12, 6, 50]),
+  ];
+  const n = nightsFromSleep([...watchNight(12), ...oura]);
+  // Oura: 23:00–06:50 is 7 h 50, less 30 minutes awake = 7 h 20, more than the Watch's 7 h 10
+  assert.deepEqual(n.get('2026-11-12'), { hours: 7.3, inBed: false, source: 'Oura' });
+});
+
+test('a ring only, several nights, and a nap left out', () => {
+  const n = nightsFromSleep([
+    sl('asleep', 'Oura', [10, 23, 30], [11, 6, 30]),
+    sl('asleep', 'Oura', [11, 14, 0], [11, 15, 0]),
+    sl('asleep', 'Oura', [12, 0, 15], [12, 7, 45]),
+  ]);
+  assert.deepEqual([...n].map(([d, x]) => [d, x.hours]), [['2026-11-11', 7], ['2026-11-12', 7.5]]);
+});
+
+test('waking in the night for a while still counts as one night', () => {
+  const n = nightsFromSleep([
+    sl('asleep', 'Apple Watch', [10, 23, 0], [11, 2, 30]),
+    sl('asleep', 'Apple Watch', [11, 4, 0], [11, 7, 0]),
+  ]);
+  assert.equal(n.get('2026-11-11').hours, 6.5);
+});
+
+test('an iPhone on its own gives time in bed, but anything that measured sleep wins', () => {
+  const phone = sl('inBed', 'iPhone', [10, 22, 30], [11, 7, 0]);
+  assert.deepEqual(nightsFromSleep([phone]).get('2026-11-11'), { hours: 8.5, inBed: true, source: 'iPhone' });
+  const both = nightsFromSleep([phone, sl('asleep', 'Oura', [10, 23, 0], [11, 6, 0])]);
+  assert.deepEqual(both.get('2026-11-11'), { hours: 7, inBed: false, source: 'Oura' });
+});
+
+test('someone sleeping in the day after a night shift still gets their sleep', () => {
+  const n = nightsFromSleep([sl('asleep', 'Apple Watch', [11, 8, 0], [11, 14, 30])]);
+  assert.equal(n.get('2026-11-11').hours, 6.5);
+});
+
+test('a blip under an hour is not a night', () => {
+  assert.equal(nightsFromSleep([sl('asleep', 'Apple Watch', [11, 3, 0], [11, 3, 40])]).size, 0);
 });
