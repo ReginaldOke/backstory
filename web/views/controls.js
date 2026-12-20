@@ -136,6 +136,46 @@ export function scaleFor(f) {
   return { fraction: v => Math.min(1, v / max), fromFraction: fr => Math.round(fr * max), step: (v, d) => clamp(v + d, 0, Math.max(max, v)) };
 }
 
+// Counts (drinks, coffees, times a routine was done): the first five steps each take a good stretch of drag,
+// later ones shorten, so small numbers are easy to land on and 20 is still one swipe away.
+// pos[n] is where n sits along the drag, in px.
+const COUNT_STEP = 30, COUNT_STICK = 4;
+const countPos = max => {
+  const pos = [0];
+  for (let n = 1; n <= max; n++) pos.push(pos[n - 1] + (n <= 5 ? COUNT_STEP : n <= 10 ? COUNT_STEP * 0.6 : Math.max(8, COUNT_STEP * 0.3)));
+  return pos;
+};
+/** How full the tile looks at count n: in step with the drag, with 1 always a visible amount. */
+const countFrac = (pos, n) => (n <= 0 ? 0 : n >= pos.length - 1 ? 1 : Math.max(0.12, pos[n] / pos[pos.length - 1]));
+/** The fill for a finger at drag position p, sliding smoothly between the values' spots. */
+function countFracAt(pos, p) {
+  const top = pos.length - 1;
+  if (p <= 0) return 0;
+  if (p >= pos[top]) return 1;
+  let n = 0;
+  while (pos[n + 1] < p) n++;
+  const t = (p - pos[n]) / (pos[n + 1] - pos[n]);
+  return countFrac(pos, n) + (countFrac(pos, n + 1) - countFrac(pos, n)) * t;
+}
+/** The count a finger at p lands on, starting from n: it has to pass halfway plus a few px, so it never flickers. */
+function countAt(pos, p, n) {
+  const top = pos.length - 1;
+  n = clamp(n, 0, top);
+  while (n < top && p > (pos[n] + pos[n + 1]) / 2 + COUNT_STICK) n++;
+  while (n > 0 && p < (pos[n - 1] + pos[n]) / 2 - COUNT_STICK) n--;
+  return n;
+}
+
+// The value floats above the thumb while dragging a count, so the finger never hides it
+let bubble = null;
+function countBubble() {
+  if (!bubble) {
+    bubble = h('div', { class: 'count-bubble', 'aria-hidden': 'true' }, h('span', { class: 'count-bubble-in' }));
+    document.body.append(bubble);
+  }
+  return bubble;
+}
+
 export function defaultAmount(f) {
   return R.factors.lastValue(f.id) ?? { minutes: 30, count: 1, rating: 5, yesno: 1 }[f.measureType];
 }
@@ -215,6 +255,13 @@ export function FactorTile({ factor: f, selections, intensities = null, onChange
   const top = counting ? MAX_TIMES : 3;
   const word = v => (counting ? timesWord(Math.round(v)) : effortWord(v));
   const start1 = () => (counting ? 1 : 2);
+  // Counts drag along a stepped track (see countPos); the fill follows the finger while dragging
+  const isCount = (swipeEffort && counting) || f.measureType === 'count';
+  const countMax = counting ? top : 30;
+  const pos = isCount ? countPos(countMax) : null;
+  const countNow = () => (swipeEffort ? (selections.has(f.id) ? intensities.get(f.id) ?? 1 : 0) : selections.get(f.id) ?? 0);
+  const unitOf = n => (counting ? (n === 1 ? 'time' : 'times') : n === 1 && f.unit === 'times' ? 'time' : f.unit || '×');
+  let liveFill = null;
   const bars = () => h('span', { class: 'bars', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'));
   const effort = !intensities ? null : swipeEffort
     ? h('span', { class: 'tile-intensity static' }, bars(), h('span', { class: 'lbl' }))
@@ -235,7 +282,7 @@ export function FactorTile({ factor: f, selections, intensities = null, onChange
     const on = selections.has(f.id), v = selections.get(f.id);
     el.classList.toggle('on', on);
     el.setAttribute('aria-pressed', String(on));
-    const frac = !on ? 0 : swipeEffort ? (intensities.get(f.id) ?? start1()) / top : f.measureType === 'yesno' ? 1 : Math.max(0.06, scale.fraction(v));
+    const frac = liveFill ?? (!on ? 0 : isCount ? countFrac(pos, countNow()) : swipeEffort ? (intensities.get(f.id) ?? start1()) / top : f.measureType === 'yesno' ? 1 : Math.max(0.06, scale.fraction(v)));
     fill.style.transform = `scaleX(${frac})`;
     valueBtn.textContent = on ? fmtAmount(f, v) : '';
     valueBtn.hidden = !on || f.measureType === 'yesno';
@@ -290,7 +337,7 @@ export function FactorTile({ factor: f, selections, intensities = null, onChange
   el.addEventListener('pointerdown', e => {
     if (e.target === valueBtn || e.target.closest('input, .tile-intensity, .tile-action-wrap')) return;
     const lvl = selections.has(f.id) ? intensities?.get(f.id) ?? start1() : 0;
-    start = { x: e.clientX, y: e.clientY, v: selections.get(f.id) ?? 0, lvl, w: el.getBoundingClientRect().width };
+    start = { x: e.clientX, y: e.clientY, v: selections.get(f.id) ?? 0, lvl, w: el.getBoundingClientRect().width, n: isCount ? countNow() : 0 };
     dragging = false;
   });
   // A long press is just a slow swipe or tap here, never the system's menu
@@ -303,6 +350,12 @@ export function FactorTile({ factor: f, selections, intensities = null, onChange
       dragging = true;
       el.setPointerCapture(e.pointerId);
       el.classList.add('dragging');
+      if (isCount) start.x = e.clientX - Math.sign(dx) * 2; // count from here, so the first few px aren't lost
+    }
+    if (isCount) {
+      last = e;
+      if (!frame) frame = requestAnimationFrame(countMove);
+      return;
     }
     if (swipeEffort) {
       // The fill follows the finger smoothly from easy (a third) to hard (full); back past a sixth un-ticks it.
@@ -317,12 +370,44 @@ export function FactorTile({ factor: f, selections, intensities = null, onChange
     const next = scale.fromFraction(clamp(scale.fraction(start.v) + dx / start.w, 0, 1));
     if (next !== (selections.get(f.id) ?? 0)) { vibrate(3); setValue(next); }
   });
-  el.addEventListener('pointerup', () => {
-    if (start && !dragging) toggle();
+  // One update per frame however fast the pointer reports, so the fill and bubble move evenly
+  let last = null, frame = 0;
+  function countMove() {
+    frame = 0;
+    if (!start || !dragging || !last) return;
+    const d = last.clientX - start.x;
+    // A typed number above the top stays put until the finger clearly moves back
+    if (start.n > countMax && d > -COUNT_STEP / 2) return;
+    const p = pos[Math.min(start.n, countMax)] + d;
+    const cur = countNow(), n = countAt(pos, p, Math.min(cur, countMax));
+    liveFill = countFracAt(pos, clamp(p, 0, pos[countMax]));
+    if (n !== cur) {
+      vibrate(3);
+      if (swipeEffort) setEffort(n); else setValue(n);
+    } else fill.style.transform = `scaleX(${liveFill})`;
+    const b = countBubble(), inner = b.firstChild;
+    const shown = inner.dataset.n;
+    inner.innerHTML = '';
+    inner.append(n ? h('b', {}, String(n)) : '', h('small', {}, n ? unitOf(n) : 'None'));
+    inner.dataset.n = n;
+    const half = b.offsetWidth / 2 + 8;
+    b.style.transform = `translate3d(${clamp(last.clientX, half, innerWidth - half)}px, ${Math.max(60, last.clientY - 28)}px, 0) translate(-50%, -100%)`;
+    if (!b.classList.contains('show')) b.classList.add('show');
+    else if (shown !== String(n)) inner.animate?.([{ transform: 'scale(1.1)' }, { transform: 'scale(1)' }], { duration: 160, easing: 'cubic-bezier(.2,.8,.2,1)' });
+  }
+  function endDrag() {
+    if (frame) cancelAnimationFrame(frame);
+    frame = 0; last = null;
     start = null; dragging = false;
     el.classList.remove('dragging');
+    if (liveFill != null) { liveFill = null; paint(); } // glide to the value's spot
+    bubble?.classList.remove('show');
+  }
+  el.addEventListener('pointerup', () => {
+    if (start && !dragging) toggle();
+    endDrag();
   });
-  el.addEventListener('pointercancel', () => { start = null; dragging = false; el.classList.remove('dragging'); });
+  el.addEventListener('pointercancel', endDrag);
   el.addEventListener('keydown', e => {
     if (e.target !== el) return;
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); }

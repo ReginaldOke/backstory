@@ -372,8 +372,15 @@ body.in-flow #tabs, body.no-tabs #tabs { display: none; }
 .tile.factor { touch-action: pan-y; cursor: pointer; }
 .tile.factor:active, .tile.dragging { transform: scale(0.98); }
 .tile > :not(.tile-fill) { position: relative; }
-.tile-fill { position: absolute; inset: 0; transform-origin: left center; transform: scaleX(0); transition: transform .16s ease-out; pointer-events: none; }
+.tile-fill { position: absolute; inset: 0; transform-origin: left center; transform: scaleX(0); transition: transform .32s var(--ease-out); pointer-events: none; will-change: transform; }
 .tile.dragging .tile-fill { transition: none; }
+/* The count above the thumb while dragging */
+.count-bubble { position: fixed; left: 0; top: 0; z-index: 60; pointer-events: none; opacity: 0; transition: opacity .14s ease-out; will-change: transform, opacity; }
+.count-bubble.show { opacity: 1; }
+.count-bubble-in { display: inline-flex; align-items: baseline; gap: 5px; padding: 6px 15px 7px; border-radius: 999px; background: var(--ink); color: var(--bg); white-space: nowrap; font-variant-numeric: tabular-nums; box-shadow: 0 8px 24px -10px rgba(0, 0, 0, .45); transform-origin: 50% 100%; }
+.count-bubble-in b { font-size: 22px; font-weight: 500; line-height: 1.1; }
+.count-bubble-in small { font-size: 14px; opacity: .72; }
+@media (prefers-reduced-motion: reduce) { .tile-fill, .count-bubble { transition: none; } }
 .tile .tile-fill { background: linear-gradient(90deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.12)); }
 .tile.on { border-color: rgba(255, 255, 255, 0.28); }
 .tile-top { display: flex; justify-content: space-between; align-items: center; }
