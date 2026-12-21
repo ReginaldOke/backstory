@@ -3251,3 +3251,23 @@ a.lib-art { text-decoration: none; color: inherit; -webkit-tap-highlight-color: 
 .feedback-remove { position: absolute; top: 5px; right: 5px; width: 22px; height: 22px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(0, 0, 0, 0.6); color: #fff; font-size: 15px; line-height: 1; }
 .home-feedback { display: block; margin: 30px auto 6px; padding: 10px 16px; border: 0; background: none; color: var(--ink-3); font-size: 13px; letter-spacing: .01em; }
 .home-feedback:active { opacity: .6; }
+
+/* Swipeable tiles while dragging: lift a touch and glow in their own colour, like the sliders.
+   The fill is moved by a spring in controls.js, so no CSS transition on it. */
+.tile.factor { transition: transform .38s var(--spring), background .3s var(--ease-out), box-shadow .32s var(--ease-out); }
+.tile.factor .tile-fill, .tile.factor[data-effort]:not([data-effort=""]) .tile-fill { transition: background .25s var(--ease-out); }
+.tile.factor.dragging {
+  z-index: 2; cursor: grabbing; transform: scale(1.035);
+  box-shadow: inset 0 0 28px rgba(255, 255, 255, 0.03), 0 1px 2px rgba(0, 0, 0, 0.18), 0 26px 52px -20px rgba(var(--tint, 200, 200, 214), 0.55);
+}
+.tile.factor[data-effort]:not([data-effort=""]).dragging {
+  box-shadow: inset 0 0 28px rgba(255, 255, 255, 0.03), 0 1px 2px rgba(0, 0, 0, 0.18), 0 26px 52px -20px hsl(var(--eh, 48) 72% 60% / 0.55);
+}
+[data-theme="light"] .tile.factor.dragging {
+  box-shadow: inset 0 1px 0 #fff, 0 1px 2px rgba(40, 42, 52, 0.05), 0 28px 56px -20px rgba(var(--tint, 40, 42, 52), 0.6);
+}
+[data-theme="light"] .tile.factor[data-effort]:not([data-effort=""]).dragging {
+  box-shadow: inset 0 1px 0 #fff, 0 1px 2px rgba(40, 42, 52, 0.05), 0 28px 56px -20px hsl(var(--eh, 48) 75% 50% / 0.6);
+}
+.tile.factor .tile-value, .tile.factor .tile-intensity .lbl { display: inline-block; }
+@media (prefers-reduced-motion: reduce) { .tile.factor, .tile.factor.dragging { transition: none; transform: none; } }

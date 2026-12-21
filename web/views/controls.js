@@ -139,6 +139,7 @@ export function scaleFor(f) {
 // Counts (drinks, coffees, times a routine was done): the first five steps each take a good stretch of drag,
 // later ones shorten, so small numbers are easy to land on and 20 is still one swipe away.
 // pos[n] is where n sits along the drag, in px.
+const REDUCED_MOTION = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const COUNT_STEP = 30, COUNT_STICK = 4;
 const countPos = max => {
   const pos = [0];
@@ -278,13 +279,35 @@ export function FactorTile({ factor: f, selections, intensities = null, onChange
     h('div', { class: 'tile-bottom' }, h('span', { class: 'tile-title' }, title), h('span', { class: 'tile-detail' }, valueBtn, hint, swipeEffort ? effort : null)));
   if (action) el.classList.add('has-action');
 
+  // The fill moves on a small spring, like the pain slider: tight under the finger while dragging,
+  // softer on release so it settles onto the value's spot with a slight give. Runs only while moving.
+  let cur = null, vel = 0, target = 0, raf = 0;
+  function tick() {
+    const held = dragging, k = held ? 0.34 : 0.14, damping = held ? 0.56 : 0.72;
+    vel = (vel + (target - cur) * k) * damping;
+    cur += vel;
+    const done = Math.abs(target - cur) < 0.0008 && Math.abs(vel) < 0.0008;
+    if (done) cur = target;
+    fill.style.transform = `scaleX(${Math.max(0, cur)})`;
+    raf = done ? 0 : requestAnimationFrame(tick);
+  }
+  function moveFill(frac) {
+    target = frac;
+    if (cur == null || REDUCED_MOTION()) { cur = frac; fill.style.transform = `scaleX(${frac})`; return; } // first paint: no animation
+    if (!raf) raf = requestAnimationFrame(tick);
+  }
+  // A changed number rolls in gently rather than cutting
+  const roll = node => node.animate?.([{ transform: 'translateY(5px)', opacity: 0.35 }, { transform: 'none', opacity: 1 }], { duration: 200, easing: 'cubic-bezier(.2,.8,.2,1)' });
+
   function paint() {
     const on = selections.has(f.id), v = selections.get(f.id);
+    const shownBefore = valueBtn.textContent, effortBefore = effort?.lastChild.textContent;
     el.classList.toggle('on', on);
     el.setAttribute('aria-pressed', String(on));
     const frac = liveFill ?? (!on ? 0 : isCount ? countFrac(pos, countNow()) : swipeEffort ? (intensities.get(f.id) ?? start1()) / top : f.measureType === 'yesno' ? 1 : Math.max(0.06, scale.fraction(v)));
-    fill.style.transform = `scaleX(${frac})`;
+    moveFill(frac);
     valueBtn.textContent = on ? fmtAmount(f, v) : '';
+    if (dragging && shownBefore && valueBtn.textContent && valueBtn.textContent !== shownBefore) roll(valueBtn);
     valueBtn.hidden = !on || f.measureType === 'yesno';
     hint.textContent = on ? (f.measureType === 'yesno' && !swipeEffort ? 'Yes' : '') : f.measureType === 'yesno' && !swipeEffort ? 'Tap' : 'Tap or swipe →';
     el.setAttribute('aria-label', `${f.name}, ${on ? fmtAmount(f, v) : 'not selected'}${f.measureType === 'yesno' ? '' : '. Use arrow keys to change the amount.'}`);
@@ -300,6 +323,7 @@ export function FactorTile({ factor: f, selections, intensities = null, onChange
         if (on) el.style.setProperty('--eh', String(counting ? 168 : effortHue(intensities.get(f.id) ?? 2)));
       }
       else effort.setAttribute('aria-label', `${f.name} intensity: ${INTENSITY[lvl]}. Tap to change.`);
+      if (dragging && effortBefore && on && effort.lastChild.textContent !== effortBefore) roll(effort.lastChild);
     }
   }
 
@@ -363,12 +387,14 @@ export function FactorTile({ factor: f, selections, intensities = null, onChange
       const raw = clamp(start.lvl / top + dx / start.w, 0, 1) * top;
       const lvl = raw < 0.5 ? 0 : counting ? Math.round(clamp(raw, 1, top)) : Math.round(clamp(raw, 1, 3) * 20) / 20;
       const before = selections.has(f.id) ? word(intensities.get(f.id)) : '';
+      liveFill = raw / top;
       setEffort(lvl);
       if ((lvl ? word(lvl) : '') !== before) vibrate(3);
       return;
     }
-    const next = scale.fromFraction(clamp(scale.fraction(start.v) + dx / start.w, 0, 1));
-    if (next !== (selections.get(f.id) ?? 0)) { vibrate(3); setValue(next); }
+    const raw = clamp(scale.fraction(start.v) + dx / start.w, 0, 1), next = scale.fromFraction(raw);
+    liveFill = next > 0 ? Math.max(0.06, raw) : raw;
+    if (next !== (selections.get(f.id) ?? 0)) { vibrate(3); setValue(next); } else moveFill(liveFill);
   });
   // One update per frame however fast the pointer reports, so the fill and bubble move evenly
   let last = null, frame = 0;
@@ -384,7 +410,7 @@ export function FactorTile({ factor: f, selections, intensities = null, onChange
     if (n !== cur) {
       vibrate(3);
       if (swipeEffort) setEffort(n); else setValue(n);
-    } else fill.style.transform = `scaleX(${liveFill})`;
+    } else moveFill(liveFill);
     const b = countBubble(), inner = b.firstChild;
     const shown = inner.dataset.n;
     inner.innerHTML = '';
